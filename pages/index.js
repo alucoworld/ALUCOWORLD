@@ -9,7 +9,7 @@ const COMBOS = [
   ["1006015-1008008","ACM Blanco - Verde",86],
   ["1006015-1008011","ACM Blanco - Amarillo",0],
   ["1006015-1006042","ACM Blanco - Oak",2],
-  ["1006015-1006017","ACM Blanco - Bronze",7],
+  ["1006015-1006017","ACM Blanco - Bronze",27],
   ["1006015-201235","ACM Blanco - Madera Clara",151],
   ["1008002-1006001","ACM Silver - Grafito",2],
   ["1008002-1008014","ACM Silver - Negro",196],
@@ -20,7 +20,7 @@ const COMBOS = [
   ["1008014-1008006","ACM Negro - Oro",0],
   ["1008014-1008007","ACM Negro - Rojo",0],
   ["1008014-1008033","Black + Mirror",88],
-] // total 747
+] // total 767 (base planilla Andion; las salidas se descuentan desde STOCK_FECHA)
 const COLORES = ["Blanco","Naranja","Madera Clara","Azul","Verde","Amarillo","Oak","Bronze","Silver","Grafito","Negro","Brush","Silver Mate","Oro","Rojo","Mirror"]
 const TABS = ["Ventas","+ Nueva","Cobros","Stock","Despacho","Clientes","Socios","Estadísticas","Importar","Dashboard","Obras"]
 const ORDEN_TABS = [9,0,1,10,2,3,4,5,6,7,8]
