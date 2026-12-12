@@ -622,6 +622,9 @@ function TabDespacho({ ventas }) {
   const totalStock = COMBOS.reduce((s, c) => s + (c[2] - (egTotal[c[0]] || 0)), 0)
   const fechaFmt = fecha ? new Date(fecha + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''
 
+  const diaTxt = fecha ? new Date(fecha + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: '2-digit', month: '2-digit' }) : ''
+  const textoMail = `Buen día, Silvana.\n\nEl día ${diaTxt} retiramos lo adjunto, quedando.`
+  const copiarMail = () => navigator.clipboard.writeText(textoMail).then(() => alert('Texto copiado. Pegalo en el mail a Silvana.')).catch(() => alert(textoMail))
   const imagen = async () => {
     const hasta = {}; COMBOS.forEach(c => hasta[c[0]] = 0)
     sumLineas(ventas.filter(v => cuentaStock(v) && v.entrega <= fecha), hasta)
@@ -648,7 +651,7 @@ function TabDespacho({ ventas }) {
     tx(String(tStock), cols[2], cols[3], y + 33, f22b, '#000'); tx('-' + totalDia, cols[3], cols[4], y + 33, f24, '#C00000')
     const blob = await new Promise(r => cv.toBlob(r, 'image/png'))
     const file = new File([blob], 'egreso_' + fecha + '.png', { type: 'image/png' })
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return } catch { return } }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text: textoMail }); return } catch { return } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click()
   }
 
@@ -666,6 +669,7 @@ function TabDespacho({ ventas }) {
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
         <input type="date" style={{ ...S.input, width: 180 }} value={fecha} onChange={e => setFecha(e.target.value)} />
         <button style={S.btnPrimary} onClick={imagen}>Enviar imagen (WhatsApp / mail)</button>
+        <button style={S.btnSm} onClick={copiarMail}>Copiar texto del mail (Silvana)</button>
         <button style={S.btnSm} onClick={copiar}>Copiar texto</button>
       </div>
       <div style={{ background: '#1F3864', color: '#fff', padding: '12px 16px', borderRadius: '8px 8px 0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
