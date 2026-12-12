@@ -622,6 +622,36 @@ function TabDespacho({ ventas }) {
   const totalStock = COMBOS.reduce((s, c) => s + (c[2] - (egTotal[c[0]] || 0)), 0)
   const fechaFmt = fecha ? new Date(fecha + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''
 
+  const imagen = async () => {
+    const hasta = {}; COMBOS.forEach(c => hasta[c[0]] = 0)
+    sumLineas(ventas.filter(v => cuentaStock(v) && v.entrega <= fecha), hasta)
+    if (!totalDia) return alert('No hay egresos para esta fecha.')
+    const W = 1100, H0 = 110, RH = 52, cols = [0, 250, 640, 800, W], H = H0 + RH * (COMBOS.length + 1) + 20
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000'; g.fillRect(0, 0, W, H0)
+    const tx = (t, x0, x1, y, font, col) => { g.font = font; g.fillStyle = col; g.textAlign = 'center'; t.split('\n').forEach((l, i) => g.fillText(l, (x0 + x1) / 2, y + i * 30)) }
+    const F = 'Arial, Helvetica, sans-serif', f24 = 'bold 24px ' + F, f22 = '22px ' + F, f22b = 'bold 22px ' + F
+    tx('CODIGO', cols[0], cols[1], 56, f24, '#fff'); tx('DESCRIPCION', cols[1], cols[2], 56, f24, '#fff'); tx('STOCK\nAndion', cols[2], cols[3], 42, f24, '#fff')
+    tx('Egreso\n' + fecha.split('-').reverse().join('-').replace(/-20(\d\d)$/, '-$1'), cols[3], cols[4], 42, f24, '#fff')
+    let y = H0, tStock = 0
+    COMBOS.forEach(c => {
+      const eg = egDia[c[0]] || 0, st = c[2] - (hasta[c[0]] || 0); tStock += st
+      if (eg) { g.fillStyle = '#fff0f0'; g.fillRect(0, y, W, RH) }
+      g.fillStyle = '#000'; g.fillRect(0, y + RH - 1, W, 2)
+      tx(c[0], cols[0], cols[1], y + 33, f22, '#000')
+      g.textAlign = 'left'; g.font = f22b; g.fillStyle = '#000'; g.fillText(c[1], cols[1] + 8, y + 33)
+      tx(String(st), cols[2], cols[3], y + 33, f22b, '#000')
+      if (eg) tx('-' + eg, cols[3], cols[4], y + 33, f24, '#C00000')
+      y += RH
+    })
+    g.fillStyle = '#eee'; g.fillRect(0, y, W, RH); g.fillStyle = '#000'; g.textAlign = 'left'; g.font = f22b; g.fillText('STOCK TOTAL', 12, y + 33)
+    tx(String(tStock), cols[2], cols[3], y + 33, f22b, '#000'); tx('-' + totalDia, cols[3], cols[4], y + 33, f24, '#C00000')
+    const blob = await new Promise(r => cv.toBlob(r, 'image/png'))
+    const file = new File([blob], 'egreso_' + fecha + '.png', { type: 'image/png' })
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return } catch { return } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click()
+  }
+
   const copiar = () => {
     const salidas = COMBOS.filter(c => egDia[c[0]] > 0)
     if (!salidas.length) return alert('No hay egresos para esta fecha.')
@@ -635,7 +665,8 @@ function TabDespacho({ ventas }) {
     <div>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
         <input type="date" style={{ ...S.input, width: 180 }} value={fecha} onChange={e => setFecha(e.target.value)} />
-        <button style={S.btnPrimary} onClick={copiar}>Copiar para WhatsApp</button>
+        <button style={S.btnPrimary} onClick={imagen}>Enviar imagen (WhatsApp / mail)</button>
+        <button style={S.btnSm} onClick={copiar}>Copiar texto</button>
       </div>
       <div style={{ background: '#1F3864', color: '#fff', padding: '12px 16px', borderRadius: '8px 8px 0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
