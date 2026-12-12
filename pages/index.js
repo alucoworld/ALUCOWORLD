@@ -1,22 +1,26 @@
 import { useState, useEffect, useCallback } from 'react'
 import { getCached, setCached, enqueue, flushQueue } from '../lib/offline'
 
+// Stock fisico real segun el Excel (solapa Andion) al STOCK_FECHA. Solo los despachos posteriores a esa fecha se descuentan.
+const STOCK_FECHA = "2026-12-03"
 const COMBOS = [
   ["1006015+1008024","ACM Blanco + Naranja",21],
-  ["1006015-1008009","ACM Blanco - Azul",24],
-  ["1006015-1008008","ACM Blanco - Verde",7],
-  ["1006015-1008011","ACM Blanco - Amarillo",1],
-  ["1006015-1006042","ACM Blanco - Oak",4],
-  ["1006015-1006017","ACM Blanco - Bronze",25],
+  ["1006015-1008009","ACM Blanco - Azul",13],
+  ["1006015-1008008","ACM Blanco - Verde",86],
+  ["1006015-1008011","ACM Blanco - Amarillo",0],
+  ["1006015-1006042","ACM Blanco - Oak",2],
+  ["1006015-1006017","ACM Blanco - Bronze",7],
   ["1006015-201235","ACM Blanco - Madera Clara",151],
-  ["1008002-1006001","ACM Silver - Grafito",52],
-  ["1008002-1008014","ACM Silver - Negro",0],
-  ["1008002-1008030","ACM Silver - Brush",15],
-  ["1008014-1006017","ACM Negro - Bronze",1],
+  ["1008002-1006001","ACM Silver - Grafito",2],
+  ["1008002-1008014","ACM Silver - Negro",196],
+  ["1008002-1008030","ACM Silver - Brush",0],
+  ["1008001-1008011","ACM Silver - Amarillo",85],
+  ["1008014-1008030","ACM Negro - Brush",96],
+  ["1008014-1006017","ACM Negro - Bronze",0],
   ["1008014-1008006","ACM Negro - Oro",0],
-  ["1008014-1008007","ACM Negro - Rojo",7],
-  ["1008014-1008033","Black + Mirror",99],
-]
+  ["1008014-1008007","ACM Negro - Rojo",0],
+  ["1008014-1008033","Black + Mirror",88],
+] // total 747
 const COLORES = ["Blanco","Naranja","Madera Clara","Azul","Verde","Amarillo","Oak","Bronze","Silver","Grafito","Negro","Brush","Silver Mate","Oro","Rojo","Mirror"]
 const TABS = ["Ventas","+ Nueva","Cobros","Stock","Despacho","Clientes","Socios","Estadísticas","Importar","Dashboard"]
 const ORDEN_TABS = [9,0,1,2,3,4,5,6,7,8]
@@ -26,6 +30,7 @@ const hoy = () => new Date().toISOString().split('T')[0]
 const sivaDe = v => (v.placas || 0) + (v.meca || 0) + (v.otros || 0) + (v.flete || 0)
 const civaDe = v => sivaDe(v) * 1.21
 const salio = v => !!v.entrega
+const cuentaStock = v => salio(v) && v.entrega > STOCK_FECHA
 const sumLineas = (vs, eg) => vs.forEach(v => v.lineas?.forEach(l => { if (l.combo) eg[l.combo] = (eg[l.combo] || 0) + (parseFloat(l.cant) || 0) }))
 const cobPara = (fac, cobros) => cobros.filter(c => c.fac === fac).reduce((s, c) => s + (parseFloat(c.monto) || 0), 0)
 
@@ -188,7 +193,7 @@ function TabDashboard({ ventas, cobros, irA }) {
   const pendEntrega = ventas.filter(v => !salio(v))
 
   const eg = {}, pend = {}
-  sumLineas(ventas.filter(salio), eg); sumLineas(ventas.filter(v => !salio(v)), pend)
+  sumLineas(ventas.filter(cuentaStock), eg); sumLineas(ventas.filter(v => !salio(v)), pend)
   const stockRows = COMBOS.map(c => ({ desc: c[1], actual: c[2] - (eg[c[0]] || 0), disp: c[2] - (eg[c[0]] || 0) - (pend[c[0]] || 0) }))
   const stockTotal = stockRows.reduce((s, r) => s + r.actual, 0)
   const sinStock = stockRows.filter(r => r.actual <= 0).length
@@ -549,7 +554,7 @@ function TabCobros({ cobros, ventas, onAdd, onDelete }) {
 function TabStock({ ventas }) {
   const eg = {}
   COMBOS.forEach(c => eg[c[0]] = 0)
-  sumLineas(ventas.filter(salio), eg)
+  sumLineas(ventas.filter(cuentaStock), eg)
   const pend = {}
   sumLineas(ventas.filter(v => !salio(v)), pend)
   return (
@@ -582,7 +587,7 @@ function TabStock({ ventas }) {
 function TabDespacho({ ventas }) {
   const [fecha, setFecha] = useState(hoy())
   const egTotal = {}; COMBOS.forEach(c => egTotal[c[0]] = 0)
-  sumLineas(ventas.filter(salio), egTotal)
+  sumLineas(ventas.filter(cuentaStock), egTotal)
   const egDia = {}; COMBOS.forEach(c => egDia[c[0]] = 0)
   ventas.filter(v => v.entrega === fecha).forEach(v => v.lineas?.forEach(l => { if (l.combo) egDia[l.combo] = (egDia[l.combo] || 0) + (parseFloat(l.cant) || 0) }))
   const totalDia = Object.values(egDia).reduce((s, n) => s + n, 0)

@@ -11,6 +11,8 @@ const COMBOS = [
   ["1006015-201235","ACM Blanco - Madera Clara"],
   ["1008002-1006001","ACM Silver - Grafito"],
   ["1008002-1008014","ACM Silver - Negro"],
+  ["1008001-1008011","ACM Silver - Amarillo"],
+  ["1008014-1008030","ACM Negro - Brush"],
   ["1008002-1008030","ACM Silver - Brush"],
   ["1008014-1006017","ACM Negro - Bronze"],
   ["1008014-1008006","ACM Negro - Oro"],
