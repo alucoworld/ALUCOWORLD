@@ -28,7 +28,10 @@ const ORDEN_TABS = [9,0,1,2,3,4,5,6,7,8]
 const fmt = n => '$' + Math.round(n || 0).toLocaleString('es-AR')
 const hoy = () => new Date().toISOString().split('T')[0]
 const sivaDe = v => (v.placas || 0) + (v.meca || 0) + (v.otros || 0) + (v.flete || 0)
-const civaDe = v => sivaDe(v) * 1.21
+// Las ventas Stand By (N° que empieza con SB-) son sin factura: no llevan IVA
+const sinIva = v => v.sinIva === true || String(v.fac || '').toUpperCase().startsWith('SB-')
+const ivaDe = v => sinIva(v) ? 0 : sivaDe(v) * .21
+const civaDe = v => sivaDe(v) + ivaDe(v)
 const salio = v => !!v.entrega
 const cuentaStock = v => salio(v) && v.entrega > STOCK_FECHA
 const sumLineas = (vs, eg) => vs.forEach(v => v.lineas?.forEach(l => { if (l.combo) eg[l.combo] = (eg[l.combo] || 0) + (parseFloat(l.cant) || 0) }))
@@ -342,7 +345,7 @@ function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
                   <td style={S.td}><MBadge m={v.modal} /></td>
                   <td style={S.td}><EBadge e={v.estado} /></td>
                   <td style={{ ...S.td, textAlign: 'right' }}>{fmt(s)}</td>
-                  <td style={{ ...S.td, textAlign: 'right', color: '#854F0B' }}>{fmt(s * .21)}</td>
+                  <td style={{ ...S.td, textAlign: 'right', color: '#854F0B' }}>{fmt(c - s)}</td>
                   <td style={{ ...S.td, textAlign: 'right', fontWeight: 600 }}>{fmt(c)}</td>
                   <td style={{ ...S.td, textAlign: 'right' }}>{fmt(cob)}</td>
                   <td style={{ ...S.td, textAlign: 'right', fontWeight: 600, color: Math.abs(saldo) < 1 ? '#3B6D11' : saldo > 0 ? '#A32D2D' : '#854F0B' }}>{fmt(saldo)}</td>
@@ -464,7 +467,7 @@ function TabNueva({ onSave, onCancel }) {
           <FG l="$ Embalaje y flete s/IVA (aparte, no suma a la ganancia)"><input type="number" style={S.input} value={p.flete} onChange={e => setP('flete', e.target.value)} placeholder="0" /></FG>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10, background: '#f5f5f5', borderRadius: 8, padding: 12, marginTop: 8 }}>
-          {[['Total s/IVA', fmt(base)], ['IVA 21%', fmt(base * .21), '#854F0B'], ['Total c/IVA', fmt(base * 1.21)], ['Ganancia neta', fmt(gan), gan >= 0 ? '#3B6D11' : '#A32D2D']].map(([l, v, c]) => (
+          {[['Total s/IVA', fmt(base)], ['IVA 21%', fmt(String(f.fac).toUpperCase().startsWith('SB-') ? 0 : base * .21), '#854F0B'], ['Total c/IVA', fmt(String(f.fac).toUpperCase().startsWith('SB-') ? base : base * 1.21)], ['Ganancia neta', fmt(gan), gan >= 0 ? '#3B6D11' : '#A32D2D']].map(([l, v, c]) => (
             <div key={l} style={{ textAlign: 'center' }}>
               <div style={{ fontSize: 11, color: '#888' }}>{l}</div>
               <div style={{ fontSize: 15, fontWeight: 600, color: c || 'inherit' }}>{v}</div>
@@ -676,7 +679,7 @@ function TabDespacho({ ventas }) {
 
 function TabClientes({ ventas, cobros }) {
   const mapa = {}
-  ventas.forEach(v => { if (!mapa[v.cliente]) mapa[v.cliente] = { civa: 0, cob: 0 }; mapa[v.cliente].civa += civaDe(v) })
+  ventas.forEach(v => { if (!mapa[v.cliente]) mapa[v.cliente] = { civa: 0, siva: 0, cob: 0 }; mapa[v.cliente].civa += civaDe(v); mapa[v.cliente].siva += sivaDe(v) })
   cobros.forEach(c => { if (c.cliente && mapa[c.cliente]) mapa[c.cliente].cob += parseFloat(c.monto) || 0 })
   return (
     <div style={S.tableWrap}>
@@ -689,7 +692,7 @@ function TabClientes({ ventas, cobros }) {
             return (
               <tr key={n} style={i % 2 ? { background: '#fafafa' } : {}}>
                 <td style={{ ...S.td, fontWeight: 600 }}>{n}</td>
-                <td style={{ ...S.td, textAlign: 'right' }}>{fmt(d.civa / 1.21)}</td>
+                <td style={{ ...S.td, textAlign: 'right' }}>{fmt(d.siva)}</td>
                 <td style={{ ...S.td, textAlign: 'right' }}>{fmt(d.civa)}</td>
                 <td style={{ ...S.td, textAlign: 'right' }}>{fmt(d.cob)}</td>
                 <td style={{ ...S.td, textAlign: 'right', fontWeight: 600, color: ok ? '#3B6D11' : saldo > 0 ? '#A32D2D' : '#854F0B' }}>{fmt(saldo)}</td>
