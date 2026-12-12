@@ -99,9 +99,17 @@ export default function App() {
     const onOnline = () => { setOnline(true); load() }
     const onOffline = () => setOnline(false)
     window.addEventListener('online', onOnline)
+    const onVisible = () => { if (document.visibilityState === 'visible') load() }
+    document.addEventListener('visibilitychange', onVisible)
+    // Deslizar hacia abajo desde el tope de la pantalla = actualizar
+    let y0 = null
+    const onTS = e => { y0 = window.scrollY <= 0 ? e.touches[0].clientY : null }
+    const onTE = e => { if (y0 !== null && e.changedTouches[0].clientY - y0 > 90) load(); y0 = null }
+    document.addEventListener('touchstart', onTS, { passive: true })
+    document.addEventListener('touchend', onTE, { passive: true })
     window.addEventListener('offline', onOffline)
     setOnline(navigator.onLine)
-    return () => { window.removeEventListener('online', onOnline); window.removeEventListener('offline', onOffline) }
+    return () => { window.removeEventListener('online', onOnline); window.removeEventListener('offline', onOffline); document.removeEventListener('visibilitychange', onVisible); document.removeEventListener('touchstart', onTS); document.removeEventListener('touchend', onTE) }
   }, [load])
 
   const addVenta = async (v, quedarse) => {
@@ -133,7 +141,7 @@ export default function App() {
       <div style={S.header}>
         <img src="/logo-blanco.png" alt="ALUCOWORLD" style={{ height: 40, display: 'block' }} />
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {syncing && <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)' }}>⟳ sincronizando</span>}
+          <button onClick={load} disabled={syncing} title="Actualizar datos" style={{ background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.35)', color: '#fff', borderRadius: 8, padding: '5px 10px', fontSize: 13, cursor: 'pointer' }}>{syncing ? '⟳ Actualizando…' : '⟳ Actualizar'}</button>
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: online ? '#4ade80' : '#f87171', display: 'inline-block' }} />
           <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)' }}>{online ? 'online' : 'offline'}</span>
         </div>
