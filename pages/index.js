@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { getCached, setCached, enqueue, flushQueue } from '../lib/offline'
 
 // Stock fisico real segun el Excel (solapa Andion) al STOCK_FECHA. Solo los despachos posteriores a esa fecha se descuentan.
-const STOCK_FECHA = "2026-12-03"
+const STOCK_FECHA = "2026-12-02"
 const COMBOS = [
   ["1006015+1008024","ACM Blanco + Naranja",21],
   ["1006015-1008009","ACM Blanco - Azul",13],
