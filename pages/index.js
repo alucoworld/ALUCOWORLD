@@ -692,7 +692,9 @@ function TabObras({ ventas, cobros, onUpdate }) {
     const cobFac = vs.reduce((a, v) => a + cobPara(v.fac, cobros), 0)
     const acu = cab.obraId ? cobros.filter(x => x.fac === 'PPTO-' + cab.obraId).reduce((a, x) => a + (parseFloat(x.monto) || 0), 0) : 0
     const por = pt > 0 ? Math.max(pt - s, 0) : 0
-    return { vs, cab, pt, s, c, facs, cobFac, acu, por, porC: por * 1.21, saldo: c - cobFac - acu }
+    // el efectivo a cuenta cubre primero lo que todavia no se facturo (sin IVA); el excedente baja el saldo facturado
+    const cubre = Math.min(acu, por), por2 = por - cubre
+    return { vs, cab, pt, s, c, facs, cobFac, acu, por: por2, porC: por2 * 1.21, saldo: c - cobFac - (acu - cubre) }
   }).sort((a, b) => (b.cab.fecha || '').localeCompare(a.cab.fecha || ''))
   const lista = todas ? grupos : grupos.filter(g => g.pt > 0)
   const sum = k => lista.reduce((a, g) => a + g[k], 0)
