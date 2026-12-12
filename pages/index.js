@@ -22,8 +22,8 @@ const COMBOS = [
   ["1008014-1008033","Black + Mirror",88],
 ] // total 747
 const COLORES = ["Blanco","Naranja","Madera Clara","Azul","Verde","Amarillo","Oak","Bronze","Silver","Grafito","Negro","Brush","Silver Mate","Oro","Rojo","Mirror"]
-const TABS = ["Ventas","+ Nueva","Cobros","Stock","Despacho","Clientes","Socios","Estadísticas","Importar","Dashboard"]
-const ORDEN_TABS = [9,0,1,2,3,4,5,6,7,8]
+const TABS = ["Ventas","+ Nueva","Cobros","Stock","Despacho","Clientes","Socios","Estadísticas","Importar","Dashboard","Obras"]
+const ORDEN_TABS = [9,0,1,10,2,3,4,5,6,7,8]
 
 const fmt = n => '$' + Math.round(n || 0).toLocaleString('es-AR')
 const hoy = () => new Date().toISOString().split('T')[0]
@@ -155,6 +155,7 @@ export default function App() {
         ))}
       </div>
       <div style={S.content}>
+        {tab === 10 && <TabObras ventas={ventas} cobros={cobros} onUpdate={updateVenta} />}
         {tab === 9 && <TabDashboard ventas={ventas} cobros={cobros} irA={setTab} />}
         {tab === 0 && <TabVentas ventas={ventas} cobros={cobros} onDelete={deleteVenta} onUpdate={updateVenta} />}
         {tab === 1 && <TabNueva onSave={addVenta} onCancel={() => setTab(0)} />}
@@ -670,6 +671,51 @@ function TabDespacho({ ventas }) {
               <td style={{ ...S.td, textAlign: 'center', color: '#fff', fontWeight: 700 }}>{totalStock}</td>
               <td style={{ ...S.td, textAlign: 'center', color: '#fff', fontWeight: 700 }}>{totalDia > 0 ? `-${totalDia}` : '—'}</td>
             </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+function TabObras({ ventas, cobros, onUpdate }) {
+  const [todas, setTodas] = useState(false)
+  const obras = ventas.filter(v => String(v.modal || '').startsWith('OBRA')).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))
+  const lista = todas ? obras : obras.filter(v => v.presupuestoTotal > 0)
+  const f = v => { const s = sivaDe(v), c = civaDe(v), cob = cobPara(v.fac, cobros), pt = v.presupuestoTotal || 0, por = pt > 0 ? Math.max(pt - s, 0) : 0; return { s, c, cob, pt, por, saldo: c - cob, porC: por * (sinIva(v) ? 1 : 1.21) } }
+  const T = lista.map(f)
+  const sum = k => T.reduce((a, t) => a + t[k], 0)
+  const th = ['FAC','FECHA','CLIENTE / OBRA','RESP.','PRESUPUESTO s/IVA','FACTURADO s/IVA','POR FACTURAR s/IVA','COBRADO','SALDO FACTURADO c/IVA','TOTAL A COBRAR c/IVA']
+  return (
+    <div>
+      <div style={S.metrics}>
+        {[['Presupuesto total', fmt(sum('pt'))], ['Facturado s/IVA', fmt(sum('s'))], ['Falta facturar c/IVA', fmt(sum('porC')), '#854F0B'], ['Cobrado', fmt(sum('cob'))], ['Total por cobrar c/IVA', fmt(sum('saldo') + sum('porC')), '#A32D2D']].map(([l, v, c]) => (
+          <div key={l} style={S.metric}><div style={S.metricLabel}>{l}</div><div style={{ ...S.metricVal, ...(c ? { color: c } : {}) }}>{v}</div></div>
+        ))}
+      </div>
+      <div style={{ display: 'flex', gap: 8, paddingBottom: 10 }}>
+        <button onClick={() => setTodas(false)} style={{ ...S.btnSm, ...(!todas ? { background: '#171D80', color: '#fff' } : {}) }}>Con presupuesto ({obras.filter(v => v.presupuestoTotal > 0).length})</button>
+        <button onClick={() => setTodas(true)} style={{ ...S.btnSm, ...(todas ? { background: '#171D80', color: '#fff' } : {}) }}>Todas las obras ({obras.length})</button>
+      </div>
+      <div style={S.tableWrap}>
+        <table style={S.table}>
+          <thead><tr>{th.map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <tbody>
+            {!lista.length && <tr><td colSpan={10} style={S.empty}>Sin obras con presupuesto. Elegí "Todas las obras" y cargá el presupuesto total.</td></tr>}
+            {lista.map((v, i) => { const t = T[i]; return (
+              <tr key={v.id} style={i % 2 ? { background: '#fafafa' } : {}}>
+                <td style={{ ...S.td, fontWeight: 600 }}>{v.fac}</td>
+                <td style={S.td}>{v.fecha}</td>
+                <td style={S.td}>{v.cliente}{v.obs && <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>{v.obs}</div>}</td>
+                <td style={S.td}><select style={{ ...S.input, padding: '2px 4px', fontSize: 12 }} value={v.modal} onChange={e => onUpdate(v.id, { modal: e.target.value })}><option value="OBRA ALEJANDRO">Alejandro</option><option value="OBRA AGUSTIN">Agustín</option></select></td>
+                <td style={{ ...S.td, textAlign: 'right' }}><input type="number" style={{ ...S.input, width: 120, padding: '2px 6px', fontSize: 12, textAlign: 'right' }} defaultValue={v.presupuestoTotal || ''} placeholder="total ppto" onBlur={e => { const n = parseFloat(e.target.value) || 0; if (n !== (v.presupuestoTotal || 0)) onUpdate(v.id, { presupuestoTotal: n }) }} /></td>
+                <td style={{ ...S.td, textAlign: 'right' }}>{fmt(t.s)}</td>
+                <td style={{ ...S.td, textAlign: 'right', color: t.por > 0 ? '#854F0B' : '#3B6D11', fontWeight: 600 }}>{t.pt > 0 ? fmt(t.por) : '—'}</td>
+                <td style={{ ...S.td, textAlign: 'right' }}>{fmt(t.cob)}</td>
+                <td style={{ ...S.td, textAlign: 'right', color: t.saldo > 1 ? '#A32D2D' : '#3B6D11' }}>{fmt(t.saldo)}</td>
+                <td style={{ ...S.td, textAlign: 'right', fontWeight: 700, color: t.saldo + t.porC > 1 ? '#A32D2D' : '#3B6D11' }}>{fmt(t.saldo + t.porC)}</td>
+              </tr>) })}
+            {!!lista.length && <tr style={{ background: '#f0f0f8', fontWeight: 700 }}><td style={S.td} colSpan={4}>TOTAL</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('pt'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('s'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('por'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('cob'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('saldo'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('saldo') + sum('porC'))}</td></tr>}
           </tbody>
         </table>
       </div>
