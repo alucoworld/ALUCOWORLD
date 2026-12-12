@@ -680,52 +680,56 @@ function TabDespacho({ ventas }) {
 
 function TabObras({ ventas, cobros, onUpdate }) {
   const [todas, setTodas] = useState(false)
-  const obras = ventas.filter(v => String(v.modal || '').startsWith('OBRA')).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))
-  const lista = todas ? obras : obras.filter(v => v.presupuestoTotal > 0)
-  const f = v => { const s = sivaDe(v), c = civaDe(v), cob = cobPara(v.fac, cobros), pt = v.presupuestoTotal || 0, por = pt > 0 ? Math.max(pt - s, 0) : 0; return { s, c, cob, pt, por, saldo: c - cob, porC: por * (sinIva(v) ? 1 : 1.21) } }
-  const T = lista.map(f)
-  const sum = k => T.reduce((a, t) => a + t[k], 0)
-  const aCuenta = cobros.filter(c => String(c.fac).startsWith('PPTO-'))
-  const tAC = aCuenta.reduce((a, c) => a + (parseFloat(c.monto) || 0), 0)
-  const th = ['FAC','FECHA','CLIENTE / OBRA','RESP.','PRESUPUESTO s/IVA','FACTURADO s/IVA','POR FACTURAR s/IVA','COBRADO','SALDO FACTURADO c/IVA','TOTAL A COBRAR c/IVA']
+  const obras = ventas.filter(v => String(v.modal || '').startsWith('OBRA'))
+  const mapa = {}
+  obras.forEach(v => { const k = v.obraId ? 'o' + v.obraId : v.id; (mapa[k] = mapa[k] || []).push(v) })
+  const grupos = Object.values(mapa).map(vs => {
+    vs.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))
+    const cab = vs.find(v => v.presupuestoTotal > 0) || vs[0]
+    const pt = cab.presupuestoTotal || 0
+    const s = vs.reduce((a, v) => a + sivaDe(v), 0), c = vs.reduce((a, v) => a + civaDe(v), 0)
+    const facs = vs.map(v => v.fac)
+    const cobFac = vs.reduce((a, v) => a + cobPara(v.fac, cobros), 0)
+    const acu = cab.obraId ? cobros.filter(x => x.fac === 'PPTO-' + cab.obraId).reduce((a, x) => a + (parseFloat(x.monto) || 0), 0) : 0
+    const por = pt > 0 ? Math.max(pt - s, 0) : 0
+    return { vs, cab, pt, s, c, facs, cobFac, acu, por, porC: por * 1.21, saldo: c - cobFac - acu }
+  }).sort((a, b) => (b.cab.fecha || '').localeCompare(a.cab.fecha || ''))
+  const lista = todas ? grupos : grupos.filter(g => g.pt > 0)
+  const sum = k => lista.reduce((a, g) => a + g[k], 0)
+  const th = ['FACTURAS','CLIENTE / OBRA','RESP.','PRESUPUESTO s/IVA','FACTURADO s/IVA','POR FACTURAR s/IVA','COBRADO (fact. + a cuenta)','SALDO FACTURADO c/IVA','TOTAL A COBRAR c/IVA']
   return (
     <div>
       <div style={S.metrics}>
-        {[['Presupuesto total', fmt(sum('pt'))], ['Facturado s/IVA', fmt(sum('s'))], ['Falta facturar c/IVA', fmt(sum('porC')), '#854F0B'], ['Cobrado (facturas + a cuenta)', fmt(sum('cob') + tAC)], ['Total por cobrar c/IVA', fmt(sum('saldo') + sum('porC') - tAC), '#A32D2D']].map(([l, v, c]) => (
+        {[['Presupuesto total', fmt(sum('pt'))], ['Facturado s/IVA', fmt(sum('s'))], ['Falta facturar c/IVA', fmt(sum('porC')), '#854F0B'], ['Cobrado', fmt(sum('cobFac') + sum('acu'))], ['Total por cobrar c/IVA', fmt(sum('saldo') + sum('porC')), '#A32D2D']].map(([l, v, c]) => (
           <div key={l} style={S.metric}><div style={S.metricLabel}>{l}</div><div style={{ ...S.metricVal, ...(c ? { color: c } : {}) }}>{v}</div></div>
         ))}
       </div>
       <div style={{ display: 'flex', gap: 8, paddingBottom: 10 }}>
-        <button onClick={() => setTodas(false)} style={{ ...S.btnSm, ...(!todas ? { background: '#171D80', color: '#fff' } : {}) }}>Con presupuesto ({obras.filter(v => v.presupuestoTotal > 0).length})</button>
-        <button onClick={() => setTodas(true)} style={{ ...S.btnSm, ...(todas ? { background: '#171D80', color: '#fff' } : {}) }}>Todas las obras ({obras.length})</button>
+        <button onClick={() => setTodas(false)} style={{ ...S.btnSm, ...(!todas ? { background: '#171D80', color: '#fff' } : {}) }}>Con presupuesto ({grupos.filter(g => g.pt > 0).length})</button>
+        <button onClick={() => setTodas(true)} style={{ ...S.btnSm, ...(todas ? { background: '#171D80', color: '#fff' } : {}) }}>Todas las obras ({grupos.length})</button>
       </div>
       <div style={S.tableWrap}>
         <table style={S.table}>
           <thead><tr>{th.map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
           <tbody>
-            {!lista.length && <tr><td colSpan={10} style={S.empty}>Sin obras con presupuesto. Elegí "Todas las obras" y cargá el presupuesto total.</td></tr>}
-            {lista.map((v, i) => { const t = T[i]; return (
-              <tr key={v.id} style={i % 2 ? { background: '#fafafa' } : {}}>
-                <td style={{ ...S.td, fontWeight: 600 }}>{v.fac}</td>
-                <td style={S.td}>{v.fecha}</td>
-                <td style={S.td}>{v.cliente}{v.obs && <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>{v.obs}</div>}</td>
-                <td style={S.td}><select style={{ ...S.input, padding: '2px 4px', fontSize: 12 }} value={v.modal} onChange={e => onUpdate(v.id, { modal: e.target.value })}><option value="OBRA ALEJANDRO">Alejandro</option><option value="OBRA AGUSTIN">Agustín</option></select></td>
-                <td style={{ ...S.td, textAlign: 'right' }}><input type="number" style={{ ...S.input, width: 120, padding: '2px 6px', fontSize: 12, textAlign: 'right' }} defaultValue={v.presupuestoTotal || ''} placeholder="total ppto" onBlur={e => { const n = parseFloat(e.target.value) || 0; if (n !== (v.presupuestoTotal || 0)) onUpdate(v.id, { presupuestoTotal: n }) }} /></td>
-                <td style={{ ...S.td, textAlign: 'right' }}>{fmt(t.s)}</td>
-                <td style={{ ...S.td, textAlign: 'right', color: t.por > 0 ? '#854F0B' : '#3B6D11', fontWeight: 600 }}>{t.pt > 0 ? fmt(t.por) : '—'}</td>
-                <td style={{ ...S.td, textAlign: 'right' }}>{fmt(t.cob)}</td>
-                <td style={{ ...S.td, textAlign: 'right', color: t.saldo > 1 ? '#A32D2D' : '#3B6D11' }}>{fmt(t.saldo)}</td>
-                <td style={{ ...S.td, textAlign: 'right', fontWeight: 700, color: t.saldo + t.porC > 1 ? '#A32D2D' : '#3B6D11' }}>{fmt(t.saldo + t.porC)}</td>
-              </tr>) })}
-            {!!lista.length && <tr style={{ background: '#f0f0f8', fontWeight: 700 }}><td style={S.td} colSpan={4}>TOTAL</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('pt'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('s'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('por'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('cob'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('saldo'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('saldo') + sum('porC'))}</td></tr>}
+            {!lista.length && <tr><td colSpan={9} style={S.empty}>Sin obras con presupuesto. Elegí "Todas las obras" y cargá el presupuesto total.</td></tr>}
+            {lista.map((g, i) => (
+              <tr key={g.cab.id} style={i % 2 ? { background: '#fafafa' } : {}}>
+                <td style={{ ...S.td, fontWeight: 600 }}>{g.facs.join(' · ')}</td>
+                <td style={S.td}>{g.cab.cliente}{g.cab.obraId && <div style={{ fontSize: 11, color: '#888' }}>Ppto {g.cab.obraId}</div>}{g.cab.obs && <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>{g.cab.obs}</div>}</td>
+                <td style={S.td}><select style={{ ...S.input, padding: '2px 4px', fontSize: 12 }} value={g.cab.modal} onChange={e => g.vs.forEach(v => onUpdate(v.id, { modal: e.target.value }))}><option value="OBRA ALEJANDRO">Alejandro</option><option value="OBRA AGUSTIN">Agustín</option></select></td>
+                <td style={{ ...S.td, textAlign: 'right' }}><input type="number" style={{ ...S.input, width: 120, padding: '2px 6px', fontSize: 12, textAlign: 'right' }} defaultValue={g.pt || ''} placeholder="total ppto" onBlur={e => { const n = parseFloat(e.target.value) || 0; if (n !== g.pt) onUpdate(g.cab.id, { presupuestoTotal: n }) }} /></td>
+                <td style={{ ...S.td, textAlign: 'right' }}>{fmt(g.s)}</td>
+                <td style={{ ...S.td, textAlign: 'right', color: g.por > 0 ? '#854F0B' : '#3B6D11', fontWeight: 600 }}>{g.pt > 0 ? fmt(g.por) : '—'}</td>
+                <td style={{ ...S.td, textAlign: 'right' }}>{fmt(g.cobFac + g.acu)}{g.acu > 0 && <div style={{ fontSize: 11, color: '#888' }}>a cuenta {fmt(g.acu)}</div>}</td>
+                <td style={{ ...S.td, textAlign: 'right', color: g.saldo > 1 ? '#A32D2D' : '#3B6D11' }}>{fmt(g.saldo)}</td>
+                <td style={{ ...S.td, textAlign: 'right', fontWeight: 700, color: g.saldo + g.porC > 1 ? '#A32D2D' : '#3B6D11' }}>{fmt(g.saldo + g.porC)}</td>
+              </tr>
+            ))}
+            {!!lista.length && <tr style={{ background: '#f0f0f8', fontWeight: 700 }}><td style={S.td} colSpan={3}>TOTAL</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('pt'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('s'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('por'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('cobFac') + sum('acu'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('saldo'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('saldo') + sum('porC'))}</td></tr>}
           </tbody>
         </table>
       </div>
-      {!!aCuenta.length && <div style={{ ...S.card, marginTop: 12 }}>
-        <div style={S.cardTitle}>Cobros a cuenta de obra (sin imputar a factura)</div>
-        {aCuenta.map(c => <div key={c.id} style={{ fontSize: 13, padding: '4px 0' }}>{c.fecha} · {c.cliente} · {c.fac.replace('PPTO-', 'Ppto ')} · {c.medio} · <b>{fmt(parseFloat(c.monto))}</b><div style={{ fontSize: 11, color: '#888' }}>{c.obs}</div></div>)}
-        <div style={{ fontSize: 12, color: '#888', marginTop: 6 }}>Se descuentan del "Total por cobrar". Las facturas siguen mostrando su saldo completo.</div>
-      </div>}
     </div>
   )
 }
