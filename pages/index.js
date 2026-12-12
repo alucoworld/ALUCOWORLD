@@ -685,11 +685,13 @@ function TabObras({ ventas, cobros, onUpdate }) {
   const f = v => { const s = sivaDe(v), c = civaDe(v), cob = cobPara(v.fac, cobros), pt = v.presupuestoTotal || 0, por = pt > 0 ? Math.max(pt - s, 0) : 0; return { s, c, cob, pt, por, saldo: c - cob, porC: por * (sinIva(v) ? 1 : 1.21) } }
   const T = lista.map(f)
   const sum = k => T.reduce((a, t) => a + t[k], 0)
+  const aCuenta = cobros.filter(c => String(c.fac).startsWith('PPTO-'))
+  const tAC = aCuenta.reduce((a, c) => a + (parseFloat(c.monto) || 0), 0)
   const th = ['FAC','FECHA','CLIENTE / OBRA','RESP.','PRESUPUESTO s/IVA','FACTURADO s/IVA','POR FACTURAR s/IVA','COBRADO','SALDO FACTURADO c/IVA','TOTAL A COBRAR c/IVA']
   return (
     <div>
       <div style={S.metrics}>
-        {[['Presupuesto total', fmt(sum('pt'))], ['Facturado s/IVA', fmt(sum('s'))], ['Falta facturar c/IVA', fmt(sum('porC')), '#854F0B'], ['Cobrado', fmt(sum('cob'))], ['Total por cobrar c/IVA', fmt(sum('saldo') + sum('porC')), '#A32D2D']].map(([l, v, c]) => (
+        {[['Presupuesto total', fmt(sum('pt'))], ['Facturado s/IVA', fmt(sum('s'))], ['Falta facturar c/IVA', fmt(sum('porC')), '#854F0B'], ['Cobrado (facturas + a cuenta)', fmt(sum('cob') + tAC)], ['Total por cobrar c/IVA', fmt(sum('saldo') + sum('porC') - tAC), '#A32D2D']].map(([l, v, c]) => (
           <div key={l} style={S.metric}><div style={S.metricLabel}>{l}</div><div style={{ ...S.metricVal, ...(c ? { color: c } : {}) }}>{v}</div></div>
         ))}
       </div>
@@ -719,6 +721,11 @@ function TabObras({ ventas, cobros, onUpdate }) {
           </tbody>
         </table>
       </div>
+      {!!aCuenta.length && <div style={{ ...S.card, marginTop: 12 }}>
+        <div style={S.cardTitle}>Cobros a cuenta de obra (sin imputar a factura)</div>
+        {aCuenta.map(c => <div key={c.id} style={{ fontSize: 13, padding: '4px 0' }}>{c.fecha} · {c.cliente} · {c.fac.replace('PPTO-', 'Ppto ')} · {c.medio} · <b>{fmt(parseFloat(c.monto))}</b><div style={{ fontSize: 11, color: '#888' }}>{c.obs}</div></div>)}
+        <div style={{ fontSize: 12, color: '#888', marginTop: 6 }}>Se descuentan del "Total por cobrar". Las facturas siguen mostrando su saldo completo.</div>
+      </div>}
     </div>
   )
 }
