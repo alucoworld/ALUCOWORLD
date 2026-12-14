@@ -217,7 +217,8 @@ function TabDashboard({ ventas, cobros, irA }) {
 
   const vend = {}
   delMes.forEach(v => {
-    ;(v.lineas || []).forEach(l => { const d = (l.desc || COMBOS.find(c => c[0] === l.combo)?.[1] || l.combo || '').replace('ACM ', ''); vend[d] = (vend[d] || 0) + (parseFloat(l.cant) || 0) })
+    // se cuenta por COLOR vendido (lado pedido por el cliente); si la linea no tiene color, cae a la combinacion
+    ;(v.lineas || []).forEach(l => { const d = l.color || (l.desc || COMBOS.find(c => c[0] === l.combo)?.[1] || l.combo || '').replace('ACM ', ''); vend[d] = (vend[d] || 0) + (parseFloat(l.cant) || 0) })
     ;(v.vendido || []).forEach(l => { vend[l.desc] = (vend[l.desc] || 0) + (parseFloat(l.cant) || 0) })
   })
   const datosVend = Object.entries(vend).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([label, valor]) => ({ label, valor, color: colorDe(label) }))
@@ -427,7 +428,7 @@ function TabNueva({ onSave, onCancel }) {
       <div style={S.sep} />
       <div style={S.cardTitle}>Líneas de producto</div>
       <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1.5fr auto', gap: 8, fontSize: 11, color: '#888', marginBottom: 6 }}>
-        <span>Combo color</span><span>Cant.</span><span>Color vendido</span><span></span>
+        <span>Combinación (depósito)</span><span>Cant.</span><span>Color vendido (lado que ve el cliente)</span><span></span>
       </div>
       {lineas.map((l, i) => (
         <div key={i} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1.5fr auto', gap: 8, marginBottom: 6 }}>
