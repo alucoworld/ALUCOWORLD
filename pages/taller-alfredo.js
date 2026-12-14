@@ -196,7 +196,7 @@ export default function TallerAlfredo() {
                     const desc = COMBOS.find(c => c[0] === m.combo)?.[1] || m.combo
                     return (
                       <tr key={m.id} style={i % 2 ? { background: '#fafafa' } : {}}>
-                        <td style={S.td}>{m.fecha}</td>
+                        <td style={S.td}>{(m.fecha||'').replace(/^(\d{4})-(\d{2})-(\d{2})/,(_,y,mo,d)=>d+'/'+mo+'/'+y.slice(2))}</td>
                         <td style={S.td}><span style={{ background: ts.bg, color: ts.color, padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500 }}>{ts.label}</span></td>
                         <td style={S.td}>{desc}</td>
                         <td style={{ ...S.td, fontWeight: 600, color: ts.entrada ? '#0C447C' : '#A32D2D' }}>

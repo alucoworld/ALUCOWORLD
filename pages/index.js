@@ -34,6 +34,7 @@ const ivaDe = v => sinIva(v) ? 0 : sivaDe(v) * .21
 const civaDe = v => sivaDe(v) + ivaDe(v)
 const salio = v => !!v.entrega
 // Orden: fecha mas reciente primero; dentro del dia, numero de factura mayor primero (las sin factura SB- al final del dia)
+const fmtF = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); return m ? `${m[3]}/${m[2]}/${m[1].slice(2)}` : (f || '') }
 const facNum = v => /^\d/.test(String(v.fac)) ? parseInt(v.fac, 10) : -1
 const porFechaFac = (a, b) => (b.fecha || '').localeCompare(a.fecha || '') || facNum(b) - facNum(a) || String(b.fac).localeCompare(String(a.fac))
 const cuentaStock = v => salio(v) && v.entrega > STOCK_FECHA
@@ -264,7 +265,7 @@ function TabDashboard({ ventas, cobros, irA }) {
           <div style={S.cardTitle}>Últimas ventas</div>
           {ultimas.map(v => (
             <div key={v.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '6px 0', borderBottom: '0.5px solid #eee', fontSize: 13 }}>
-              <span>{v.fecha?.slice(5).split('-').reverse().join('/')} · <b>{v.cliente}</b></span>
+              <span>{fmtF(v.fecha)} · <b>{v.cliente}</b></span>
               <span style={{ whiteSpace: 'nowrap' }}>{fmt(sivaDe(v))} <EBadge e={v.estado} /></span>
             </div>
           ))}
@@ -340,7 +341,7 @@ function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
               return (
                 <tr key={v.id} style={i % 2 ? { background: '#fafafa' } : {}}>
                   <td style={{ ...S.td, fontWeight: 600 }}>{v.fac}</td>
-                  <td style={S.td}>{v.fecha}</td>
+                  <td style={S.td}>{fmtF(v.fecha)}</td>
                   <td style={S.td}>{v.cliente}
                     {(v.otros > 0 || v.flete > 0) && <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>
                       Placas {fmt(v.placas)}{v.otros > 0 && ` · Selladores y pistolas ${fmt(v.otros)}`}{v.flete > 0 && ` · Embalaje y flete ${fmt(v.flete)}`}
@@ -568,7 +569,7 @@ function TabCobros({ cobros, ventas, onAdd, onDelete }) {
             {!cobros.length && <tr><td colSpan={7} style={S.empty}>Sin cobros.</td></tr>}
             {cobros.map((c, i) => (
               <tr key={c.id} style={i % 2 ? { background: '#fafafa' } : {}}>
-                <td style={S.td}>{c.fecha}</td><td style={S.td}>{c.fac}</td><td style={S.td}>{c.cliente}</td>
+                <td style={S.td}>{fmtF(c.fecha)}</td><td style={S.td}>{c.fac}</td><td style={S.td}>{c.cliente}</td>
                 <td style={{ ...S.td, textAlign: 'right', fontWeight: 600 }}>{fmt(c.monto)}</td>
                 <td style={S.td}><span style={S.badgeWarn}>{c.tipo}</span></td>
                 <td style={S.td}>{c.medio}</td>
@@ -690,7 +691,7 @@ function TabDespacho({ ventas }) {
           <thead><tr>
             <th style={S.th}>CÓDIGO</th><th style={S.th}>DESCRIPCIÓN</th>
             <th style={{ ...S.th, textAlign: 'center' }}>STOCK ACTUAL</th>
-            <th style={{ ...S.th, textAlign: 'center', background: '#C00000', color: '#fff' }}>EGRESO {fecha?.split('-').reverse().join('/')}</th>
+            <th style={{ ...S.th, textAlign: 'center', background: '#C00000', color: '#fff' }}>EGRESO {fmtF(fecha)}</th>
           </tr></thead>
           <tbody>
             {COMBOS.map((c, i) => {
@@ -836,7 +837,7 @@ function TabSocios({ ventas, onUpdate }) {
                     return (
                       <tr key={v.id} style={i % 2 ? { background: '#fafafa' } : {}}>
                         <td style={{ ...S.td, fontWeight: 600 }}>{v.fac}</td>
-                        <td style={S.td}>{v.fecha}</td>
+                        <td style={S.td}>{fmtF(v.fecha)}</td>
                         <td style={S.td}>{v.cliente}</td>
                         <td style={{ ...S.td, fontWeight: 600, color: g.color }}>{fmt(g.gan(v))}</td>
                         <td style={S.td}><span style={badge}>{est}</span></td>
