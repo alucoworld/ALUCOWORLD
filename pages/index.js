@@ -202,6 +202,12 @@ function TabDashboard({ ventas, cobros, irA }) {
   const mesKey = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}`
   const mesTxt = ahora.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })
   const delMes = ventas.filter(v => (v.fecha || '').startsWith(mesKey))
+  const [per, setPer] = useState('mes')
+  const anio = ahora.getFullYear(), qAct = Math.floor(ahora.getMonth() / 3) + 1
+  const qRango = q => [`${anio}-${String((q - 1) * 3 + 1).padStart(2, '0')}`, `${anio}-${String(q * 3).padStart(2, '0')}`]
+  const [desde, hasta] = per === 'mes' ? [mesKey, mesKey] : per === 'anio' ? [`${anio}-01`, `${anio}-12`] : qRango(per === 'trim' ? qAct : parseInt(per.slice(1)))
+  const delPer = ventas.filter(v => { const m = (v.fecha || '').slice(0, 7); return m >= desde && m <= hasta })
+  const perTxt = per === 'mes' ? mesTxt : per === 'anio' ? `año ${anio}` : `trimestre ${per === 'trim' ? qAct : per.slice(1)} de ${anio}`
   const fact = delMes.reduce((s, v) => s + sivaDe(v), 0)
   const gan = delMes.reduce((s, v) => s + gananciaDe(v), 0)
   const tC = ventas.reduce((s, v) => s + civaDe(v), 0)
@@ -216,7 +222,7 @@ function TabDashboard({ ventas, cobros, irA }) {
   const faltantes = stockRows.filter(r => r.disp < 0)
 
   const vend = {}
-  delMes.forEach(v => {
+  delPer.forEach(v => {
     // se cuenta por COLOR vendido (lado pedido por el cliente); si la linea no tiene color, cae a la combinacion
     ;(v.lineas || []).forEach(l => { const d = l.color || (l.desc || COMBOS.find(c => c[0] === l.combo)?.[1] || l.combo || '').replace('ACM ', ''); vend[d] = (vend[d] || 0) + (parseFloat(l.cant) || 0) })
     ;(v.vendido || []).forEach(l => { vend[l.desc] = (vend[l.desc] || 0) + (parseFloat(l.cant) || 0) })
@@ -255,7 +261,7 @@ function TabDashboard({ ventas, cobros, irA }) {
         </div>
       )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 14 }}>
-        <div style={card}><div style={S.cardTitle}>Placas vendidas por color · {mesTxt}</div><BarrasH datos={datosVend} /></div>
+        <div style={card}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><div style={S.cardTitle}>Placas vendidas por color · {perTxt}</div><select style={{ ...S.input, width: 'auto', padding: '3px 8px', fontSize: 12 }} value={per} onChange={e => setPer(e.target.value)}><option value="mes">Este mes</option><option value="trim">Este trimestre</option><option value="q1">1er trimestre (ene-mar)</option><option value="q2">2do trimestre (abr-jun)</option><option value="q3">3er trimestre (jul-sep)</option><option value="q4">4to trimestre (oct-dic)</option><option value="anio">Todo el año</option></select></div><BarrasH datos={datosVend} /></div>
         <div style={card}><div style={S.cardTitle}>Stock por color (en depósito)</div><BarrasH datos={datosStock} /></div>
         <div style={card}>
           <div style={S.cardTitle}>Top clientes del mes (s/IVA)</div>
