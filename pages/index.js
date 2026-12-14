@@ -33,6 +33,9 @@ const sinIva = v => v.sinIva === true || String(v.fac || '').toUpperCase().start
 const ivaDe = v => sinIva(v) ? 0 : sivaDe(v) * .21
 const civaDe = v => sivaDe(v) + ivaDe(v)
 const salio = v => !!v.entrega
+// Orden: fecha mas reciente primero; dentro del dia, numero de factura mayor primero (las sin factura SB- al final del dia)
+const facNum = v => /^\d/.test(String(v.fac)) ? parseInt(v.fac, 10) : -1
+const porFechaFac = (a, b) => (b.fecha || '').localeCompare(a.fecha || '') || facNum(b) - facNum(a) || String(b.fac).localeCompare(String(a.fac))
 const cuentaStock = v => salio(v) && v.entrega > STOCK_FECHA
 const sumLineas = (vs, eg) => vs.forEach(v => v.lineas?.forEach(l => { if (l.combo) eg[l.combo] = (eg[l.combo] || 0) + (parseFloat(l.cant) || 0) }))
 const cobPara = (fac, cobros) => cobros.filter(c => c.fac === fac).reduce((s, c) => s + (parseFloat(c.monto) || 0), 0)
@@ -223,7 +226,7 @@ function TabDashboard({ ventas, cobros, irA }) {
   delMes.forEach(v => { porCliente[v.cliente] = (porCliente[v.cliente] || 0) + sivaDe(v) })
   const topCli = Object.entries(porCliente).sort((a, b) => b[1] - a[1]).slice(0, 5)
   const maxCli = Math.max(1, ...topCli.map(c => c[1]))
-  const ultimas = [...ventas].sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).slice(0, 6)
+  const ultimas = [...ventas].sort(porFechaFac).slice(0, 6)
 
   const kpis = [
     ['Facturado ' + mesTxt.split(' ')[0] + ' s/IVA', fmt(fact), `${delMes.length} ventas`, '#185FA5'],
@@ -304,7 +307,7 @@ function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
   const meses = [...new Set(todas.map(v => (v.fecha || '').slice(0, 7)).filter(Boolean))].sort().reverse()
   const [mes, setMes] = useState('')
   const sel = mes && (mes === 'todos' || meses.includes(mes)) ? mes : (meses[0] || 'todos')
-  const ventas = (sel === 'todos' ? todas : todas.filter(v => (v.fecha || '').startsWith(sel))).slice().sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))
+  const ventas = (sel === 'todos' ? todas : todas.filter(v => (v.fecha || '').startsWith(sel))).slice().sort(porFechaFac)
   const facs = new Set(ventas.map(v => String(v.fac)))
   const cobros = sel === 'todos' ? todosCobros : todosCobros.filter(c => facs.has(String(c.fac)))
   const tS = ventas.reduce((s, v) => s + sivaDe(v), 0)
