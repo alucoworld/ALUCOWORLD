@@ -340,9 +340,9 @@ function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
       </div>
       <div style={S.tableWrap}>
         <table style={S.table}>
-          <thead><tr>{['N° FAC','FECHA','CLIENTE','MODALIDAD','ESTADO','S/IVA','IVA 21%','C/IVA','COBRADO','SALDO','DESPACHO',''].map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <thead><tr>{['N° FAC','FECHA','CLIENTE','MODALIDAD','ESTADO','PLACAS','S/IVA','IVA 21%','C/IVA','COBRADO','SALDO','DESPACHO',''].map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
           <tbody>
-            {!ventas.length && <tr><td colSpan={12} style={S.empty}>Sin ventas. Usá + Nueva.</td></tr>}
+            {!ventas.length && <tr><td colSpan={13} style={S.empty}>Sin ventas. Usá + Nueva.</td></tr>}
             {ventas.map((v, i) => {
               const s = sivaDe(v), c = civaDe(v), cob = cobPara(v.fac, cobros), saldo = c - cob
               return (
@@ -356,6 +356,7 @@ function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
                   </td>
                   <td style={S.td}><MBadge m={v.modal} /></td>
                   <td style={S.td}><EBadge e={v.estado} /></td>
+                  <td style={{ ...S.td, textAlign: 'center', fontWeight: 600 }}>{(() => { const n = (v.lineas || []).reduce((a, l) => a + (Number(l.cant) || 0), 0); return n || '–' })()}</td>
                   <td style={{ ...S.td, textAlign: 'right' }}>{fmt(s)}</td>
                   <td style={{ ...S.td, textAlign: 'right', color: '#854F0B' }}>{fmt(c - s)}</td>
                   <td style={{ ...S.td, textAlign: 'right', fontWeight: 600 }}>{fmt(c)}</td>
