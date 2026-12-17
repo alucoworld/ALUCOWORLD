@@ -311,6 +311,8 @@ function DespachoCelda({ v, onUpdate }) {
 const MESES_ES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']
 const mesLabel = k => k === 'todos' ? 'Todos' : `${MESES_ES[parseInt(k.slice(5, 7), 10) - 1] || k} ${k.slice(0, 4)}`
 
+const placasDe = v => (v.lineas || []).reduce((a, l) => a + (Number(l.cant) || 0), 0)
+
 function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
   const meses = [...new Set(todas.map(v => (v.fecha || '').slice(0, 7)).filter(Boolean))].sort().reverse()
   const [mes, setMes] = useState('')
@@ -322,17 +324,19 @@ function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
   const tC = ventas.reduce((s, v) => s + civaDe(v), 0)
   const tCob = cobros.reduce((s, c) => s + (parseFloat(c.monto) || 0), 0)
   const tSaldo = tC - tCob
+  const tPl = ventas.reduce((s, v) => s + placasDe(v), 0)
+  const plMes = m => todas.filter(v => (v.fecha || '').startsWith(m)).reduce((s, v) => s + placasDe(v), 0)
   const chip = (k, n) => (
     <button key={k} onClick={() => setMes(k)} style={{ padding: '6px 12px', borderRadius: 999, border: '1px solid ' + (sel === k ? '#171D80' : '#ccc'), background: sel === k ? '#171D80' : '#fff', color: sel === k ? '#fff' : '#333', fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>{mesLabel(k)} <span style={{ opacity: .7 }}>({n})</span></button>
   )
   return (
     <div>
       <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 10 }}>
-        {meses.map(m => chip(m, todas.filter(v => (v.fecha || '').startsWith(m)).length))}
-        {chip('todos', todas.length)}
+        {meses.map(m => chip(m, todas.filter(v => (v.fecha || '').startsWith(m)).length + ' · ' + plMes(m) + ' pl.'))}
+        {chip('todos', todas.length + ' · ' + todas.reduce((s, v) => s + placasDe(v), 0) + ' pl.')}
       </div>
       <div style={S.metrics}>
-        {[['Total s/IVA', fmt(tS)], ['Total c/IVA', fmt(tC)], ['Cobrado', fmt(tCob)],
+        {[['Placas vendidas', tPl.toLocaleString('es-AR')], ['Total s/IVA', fmt(tS)], ['Total c/IVA', fmt(tC)], ['Cobrado', fmt(tCob)],
           ['Saldo pendiente', fmt(tSaldo), tSaldo > 0 ? '#A32D2D' : '#3B6D11']
         ].map(([l, v, c]) => (
           <div key={l} style={S.metric}><div style={S.metricLabel}>{l}</div><div style={{ ...S.metricVal, ...(c ? { color: c } : {}) }}>{v}</div></div>
