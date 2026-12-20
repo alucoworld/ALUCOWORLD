@@ -635,6 +635,8 @@ function TabDespacho({ ventas }) {
   const egDia = {}; COMBOS.forEach(c => egDia[c[0]] = 0)
   ventas.filter(v => v.entrega === fecha).forEach(v => v.lineas?.forEach(l => { if (l.combo) egDia[l.combo] = (egDia[l.combo] || 0) + (parseFloat(l.cant) || 0) }))
   const totalDia = Object.values(egDia).reduce((s, n) => s + n, 0)
+  // Lineas cargadas con un codigo que no esta en COMBOS: antes no se mostraban y el total no cerraba
+  const sinCodigo = Object.keys(egDia).filter(k => egDia[k] > 0 && !COMBOS.some(c => c[0] === k))
   const totalStock = COMBOS.reduce((s, c) => s + (c[2] - (egTotal[c[0]] || 0)), 0)
   const fechaFmt = fecha ? new Date(fecha + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''
 
@@ -645,6 +647,7 @@ function TabDespacho({ ventas }) {
     const hasta = {}; COMBOS.forEach(c => hasta[c[0]] = 0)
     sumLineas(ventas.filter(v => cuentaStock(v) && v.entrega <= fecha), hasta)
     if (!totalDia) return alert('No hay egresos para esta fecha.')
+    if (sinCodigo.length) return alert('Hay ' + sinCodigo.reduce((t, k) => t + egDia[k], 0) + ' placas cargadas con un código que no existe (' + sinCodigo.join(', ') + '). Corregilas en la venta antes de mandar la imagen a Silvana.')
     const W = 1100, H0 = 110, RH = 52, cols = [0, 250, 640, 800, W], H = H0 + RH * (COMBOS.length + 1) + 20
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H
     const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000'; g.fillRect(0, 0, W, H0)
@@ -673,9 +676,10 @@ function TabDespacho({ ventas }) {
 
   const copiar = () => {
     const salidas = COMBOS.filter(c => egDia[c[0]] > 0)
-    if (!salidas.length) return alert('No hay egresos para esta fecha.')
+    if (!salidas.length && !sinCodigo.length) return alert('No hay egresos para esta fecha.')
     let txt = `📦 DESPACHO ALUCOWORLD\n${fechaFmt}\n${'─'.repeat(32)}\n`
     salidas.forEach(c => { txt += `• ${c[1]}: -${egDia[c[0]]} placas (stock: ${c[2] - (egTotal[c[0]] || 0)})\n` })
+    sinCodigo.forEach(k => { txt += `• ⚠ Código no reconocido (${k}): -${egDia[k]} placas\n` })
     txt += `${'─'.repeat(32)}\nTotal: ${totalDia} placas`
     navigator.clipboard.writeText(txt).then(() => alert('Copiado. Pegalo en WhatsApp.')).catch(() => alert(txt))
   }
@@ -717,6 +721,14 @@ function TabDespacho({ ventas }) {
                 </tr>
               )
             })}
+            {sinCodigo.map(k => (
+              <tr key={'x' + k} style={{ background: '#fff7e0' }}>
+                <td style={{ ...S.td, fontSize: 11, color: '#854F0B' }}>{k}</td>
+                <td style={{ ...S.td, fontWeight: 600, color: '#854F0B' }}>⚠ Código no reconocido — corregir en la venta</td>
+                <td style={{ ...S.td, textAlign: 'center', color: '#854F0B' }}>—</td>
+                <td style={{ ...S.td, textAlign: 'center', fontWeight: 700, color: '#C00000', background: '#fff0f0' }}>-{egDia[k]}</td>
+              </tr>
+            ))}
             <tr style={{ background: '#1F3864' }}>
               <td colSpan={2} style={{ ...S.td, color: '#fff', fontWeight: 700 }}>STOCK TOTAL</td>
               <td style={{ ...S.td, textAlign: 'center', color: '#fff', fontWeight: 700 }}>{totalStock}</td>
