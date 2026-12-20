@@ -13,12 +13,12 @@ export default async function handler(req, res) {
   }
   if (req.method === 'DELETE') {
     const ventas = await getData('ventas')
-    await setData('ventas', ventas.filter(v => v.id !== req.query.id))
+    await setData('ventas', ventas.filter(v => String(v.id) !== String(req.query.id)))
     return res.status(200).json({ ok: true })
   }
   if (req.method === 'PUT') {
     const ventas = await getData('ventas')
-    const idx = ventas.findIndex(v => v.id === req.query.id)
+    const idx = ventas.findIndex(v => String(v.id) === String(req.query.id))
     if (idx !== -1) ventas[idx] = { ...ventas[idx], ...req.body }
     await setData('ventas', ventas)
     return res.status(200).json({ ok: true })
