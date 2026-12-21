@@ -169,7 +169,7 @@ export default function App() {
         {tab === 5 && <TabClientes ventas={ventas} cobros={cobros} />}
         {tab === 6 && <TabSocios ventas={ventas} onUpdate={updateVenta} />}
         {tab === 7 && <EstadisticasLink />}
-        {tab === 8 && <TabImportar ventas={ventas} onVenta={v => addVenta(v, true)} onCobro={addCobro} />}
+        {tab === 8 && <TabImportar ventas={ventas} onVenta={v => addVenta(v, true)} onCobro={addCobro} onUpdate={updateVenta} />}
       </div>
     </div>
   )
@@ -503,7 +503,7 @@ function TabNueva({ onSave, onCancel }) {
   )
 }
 
-function TabImportar({ ventas, onVenta, onCobro }) {
+function TabImportar({ ventas, onVenta, onCobro, onUpdate }) {
   const [txt, setTxt] = useState('')
   const [msg, setMsg] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -530,9 +530,22 @@ function TabImportar({ ventas, onVenta, onCobro }) {
         if (!it.fac || !it.monto) { errores.push('Cobro sin factura o monto'); continue }
         const cliente = ventas.find(v => String(v.fac) === String(it.fac))?.cliente || it.cliente || ''
         const { tipo, ...c } = it
-        await onCobro({ fecha: hoy(), tipo: 'PARCIAL', medio: 'TRANSFERENCIA', ...c, cliente })
+        const { cerrar, ...c2 } = c
+        await onCobro({ fecha: hoy(), tipo: 'PARCIAL', medio: 'TRANSFERENCIA', ...c2, cliente })
         ok.push(`Cobro de ${fmt(parseFloat(it.monto))} a factura ${it.fac}`)
-      } else errores.push('Item sin tipo (tiene que ser "venta" o "cobro")')
+        if (cerrar) {
+          const vta = ventas.find(v => String(v.fac) === String(it.fac))
+          if (vta) { const est = vta.entrega ? 'COBRADO+ENTREGADO' : 'COBRADO'; await onUpdate(vta.id, { estado: est }); vta.estado = est; ok.push(`Factura ${it.fac} marcada ${est}`) }
+        }
+      } else if (it.tipo === 'entrega' || it.tipo === 'actualizar') {
+        const vta = ventas.find(v => String(v.fac) === String(it.fac))
+        if (!vta) { errores.push(`Factura ${it.fac} no encontrada`); continue }
+        const cambios = it.tipo === 'entrega' ? { entrega: it.entrega, ...(it.lineas ? { lineas: it.lineas.map(l => ({ ...l, desc: (COMBOS.find(c => c[0] === l.combo) || [0, l.desc || ''])[1] })) } : {}) } : (it.cambios || {})
+        if (it.tipo === 'entrega') { if (!it.entrega) { errores.push(`Entrega de ${it.fac} sin fecha`); continue }; cambios.estado = String(vta.estado || '').includes('COBRADO') ? 'COBRADO+ENTREGADO' : 'ENTREGADO' }
+        if (!Object.keys(cambios).length) { errores.push(`Factura ${it.fac}: sin cambios`); continue }
+        await onUpdate(vta.id, cambios)
+        ok.push(it.tipo === 'entrega' ? `Entrega de ${it.fac} (${it.entrega})` : `Factura ${it.fac} actualizada`)
+      } else errores.push('Item sin tipo (venta, cobro, entrega o actualizar)')
     }
     setMsg({ ok: !errores.length, t: [ok.length ? 'Cargado: ' + ok.join(' · ') : '', ...errores].filter(Boolean).join(' | ') })
     if (ok.length) setTxt('')
