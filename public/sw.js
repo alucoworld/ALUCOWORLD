@@ -1,4 +1,4 @@
-const CACHE = 'alucoworld-v3'
+const CACHE = 'alucoworld-v4'
 const OFFLINE_URLS = ['/', '/_next/static/chunks/main.js']
 
 self.addEventListener('install', e => {
