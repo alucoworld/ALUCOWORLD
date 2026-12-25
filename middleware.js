@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 
 // Login con contrasena + codigo de verificacion (TOTP). Se activa solo si en Vercel existe APP_PASSWORD.
-const ABIERTOS = ['/login', '/api/login', '/sw.js', '/manifest.json', '/favicon.ico', '/logo-blanco.png', '/icon-192.png', '/icon-512.png']
+const ABIERTOS = ['/login', '/api/login', '/api/cron-backup', '/sw.js', '/manifest.json', '/favicon.ico', '/logo-blanco.png', '/icon-192.png', '/icon-512.png']
 export const config = { matcher: '/((?!_next/static|_next/image).*)' }
 
 const enc = new TextEncoder()

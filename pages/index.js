@@ -560,6 +560,15 @@ function TabImportar({ ventas, onVenta, onCobro, onUpdate }) {
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
         <button style={S.btnPrimary} disabled={busy || !txt.trim()} onClick={async () => { setBusy(true); await importar(); setBusy(false) }}>Importar</button>
       </div>
+      <div style={{ marginTop: 20, paddingTop: 14, borderTop: '1px solid #eee' }}>
+        <div style={S.cardTitle}>Backup</div>
+        <p style={{ fontSize: 13, color: '#666', margin: '0 0 10px' }}>Se guarda una copia automática el 1° de cada mes. Acá podés bajar una copia cuando quieras.</p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <a href="/api/backup" style={{ padding: '8px 14px', background: '#171D80', color: '#fff', borderRadius: 8, fontSize: 13, textDecoration: 'none' }}>Descargar backup completo (JSON)</a>
+          <a href="/api/backup?formato=csv&tabla=ventas" style={{ padding: '8px 14px', background: '#eee', color: '#171D80', borderRadius: 8, fontSize: 13, textDecoration: 'none' }}>Ventas (Excel/CSV)</a>
+          <a href="/api/backup?formato=csv&tabla=cobros" style={{ padding: '8px 14px', background: '#eee', color: '#171D80', borderRadius: 8, fontSize: 13, textDecoration: 'none' }}>Cobros (Excel/CSV)</a>
+        </div>
+      </div>
     </div>
   )
 }
