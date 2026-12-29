@@ -3,7 +3,7 @@ import { getCached, setCached, enqueue, flushQueue } from '../lib/offline'
 
 // Stock fisico real segun el Excel (solapa Andion) al STOCK_FECHA. Solo los despachos posteriores a esa fecha se descuentan.
 const STOCK_FECHA = "2026-12-02"
-const COMBOS = [
+const COMBOS_BASE = [
   ["1006015+1008024","ACM Blanco + Naranja",21],
   ["1006015-1008009","ACM Blanco - Azul",13],
   ["1006015-1008008","ACM Blanco - Verde",86],
@@ -21,6 +21,16 @@ const COMBOS = [
   ["1008014-1008007","ACM Negro - Rojo",0],
   ["1008014-1008033","Black + Mirror",88],
 ] // total 767 (base planilla Andion; las salidas se descuentan desde STOCK_FECHA)
+// Ingresos de contenedores posteriores a STOCK_FECHA (se suman al stock inicial)
+const INGRESOS = [
+  { fecha: '2026-12-28', cont: 'T30', combo: '1008002-1006001', cant: 230 },
+  { fecha: '2026-12-28', cont: 'T30', combo: '1008002-1008014', cant: 180 },
+  { fecha: '2026-12-28', cont: 'T30', combo: '1006015-1008009', cant: 90 },
+  { fecha: '2026-12-28', cont: 'T30', combo: '1006015+1008024', cant: 90 },
+]
+const ingDe = cod => INGRESOS.filter(i => i.combo === cod).reduce((a, i) => a + i.cant, 0)
+const ingDespues = (cod, fecha) => INGRESOS.filter(i => i.combo === cod && i.fecha > fecha).reduce((a, i) => a + i.cant, 0)
+const COMBOS = COMBOS_BASE.map(c => [c[0], c[1], c[2] + ingDe(c[0])])
 const COLORES = ["Blanco","Naranja","Madera Clara","Azul","Verde","Amarillo","Oak","Bronze","Silver","Grafito","Negro","Brush","Silver Mate","Oro","Rojo","Mirror"]
 const TABS = ["Ventas","+ Nueva","Cobros","Stock","Despacho","Clientes","Socios","Estadísticas","Importar","Dashboard","Obras"]
 const ORDEN_TABS = [9,0,1,10,2,3,4,5,6,7,8]
@@ -676,7 +686,7 @@ function TabDespacho({ ventas }) {
     tx('Egreso\n' + fecha.split('-').reverse().join('-').replace(/-20(\d\d)$/, '-$1'), cols[3], cols[4], 42, f24, '#fff')
     let y = H0, tStock = 0
     COMBOS.forEach(c => {
-      const eg = egDia[c[0]] || 0, st = c[2] - (hasta[c[0]] || 0); tStock += st
+      const eg = egDia[c[0]] || 0, st = c[2] - ingDespues(c[0], fecha) - (hasta[c[0]] || 0); tStock += st
       if (eg) { g.fillStyle = '#fff0f0'; g.fillRect(0, y, W, RH) }
       g.fillStyle = '#000'; g.fillRect(0, y + RH - 1, W, 2)
       tx(c[0], cols[0], cols[1], y + 33, f22, '#000')
