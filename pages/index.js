@@ -667,36 +667,44 @@ function TabDespacho({ ventas }) {
   const egDia = {}; COMBOS.forEach(c => egDia[c[0]] = 0)
   ventas.filter(v => v.entrega === fecha).forEach(v => v.lineas?.forEach(l => { if (l.combo) egDia[l.combo] = (egDia[l.combo] || 0) + (parseFloat(l.cant) || 0) }))
   const totalDia = Object.values(egDia).reduce((s, n) => s + n, 0)
+  const ingDia = {}; COMBOS.forEach(c => ingDia[c[0]] = INGRESOS.filter(i => i.combo === c[0] && i.fecha === fecha).reduce((a, i) => a + i.cant, 0))
+  const totalIng = Object.values(ingDia).reduce((s, n) => s + n, 0)
+  const contDia = [...new Set(INGRESOS.filter(i => i.fecha === fecha).map(i => i.cont).filter(Boolean))].join(' + ')
   const totalStock = COMBOS.reduce((s, c) => s + (c[2] - (egTotal[c[0]] || 0)), 0)
   const fechaFmt = fecha ? new Date(fecha + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''
 
   const diaTxt = fecha ? new Date(fecha + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: '2-digit', month: '2-digit' }) : ''
-  const textoMail = `Buen día, Silvana.\n\nEl día ${diaTxt} retiramos lo adjunto, quedando.`
+  const textoMail = totalIng > 0 ? `Buen día, Silvana.\n\nEl día ${diaTxt} ingresó el contenedor${contDia ? ' ' + contDia : ''} (${totalIng} placas)${totalDia > 0 ? ' y retiramos lo adjunto' : ''}, quedando el stock adjunto.` : `Buen día, Silvana.\n\nEl día ${diaTxt} retiramos lo adjunto, quedando.`
   const copiarMail = () => navigator.clipboard.writeText(textoMail).then(() => alert('Texto copiado. Pegalo en el mail a Silvana.')).catch(() => alert(textoMail))
   const imagen = async () => {
     const hasta = {}; COMBOS.forEach(c => hasta[c[0]] = 0)
     sumLineas(ventas.filter(v => cuentaStock(v) && v.entrega <= fecha), hasta)
-    if (!totalDia) return alert('No hay egresos para esta fecha.')
-    const W = 1100, H0 = 110, RH = 52, cols = [0, 250, 640, 800, W], H = H0 + RH * (COMBOS.length + 1) + 20
+    if (!totalDia && !totalIng) return alert('No hay ingresos ni egresos para esta fecha.')
+    const W = 1100, H0 = 110, RH = 52, cols = totalIng > 0 ? [0, 220, 580, 720, 860, W] : [0, 250, 640, 800, W], H = H0 + RH * (COMBOS.length + 1) + 20
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H
     const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000'; g.fillRect(0, 0, W, H0)
     const tx = (t, x0, x1, y, font, col) => { g.font = font; g.fillStyle = col; g.textAlign = 'center'; t.split('\n').forEach((l, i) => g.fillText(l, (x0 + x1) / 2, y + i * 30)) }
     const F = 'Arial, Helvetica, sans-serif', f24 = 'bold 24px ' + F, f22 = '22px ' + F, f22b = 'bold 22px ' + F
     tx('CODIGO', cols[0], cols[1], 56, f24, '#fff'); tx('DESCRIPCION', cols[1], cols[2], 56, f24, '#fff'); tx('STOCK\nAndion', cols[2], cols[3], 42, f24, '#fff')
-    tx('Egreso\n' + fecha.split('-').reverse().join('-').replace(/-20(\d\d)$/, '-$1'), cols[3], cols[4], 42, f24, '#fff')
+    const fe = fecha.split('-').reverse().join('-').replace(/-20(\d\d)$/, '-$1')
+    if (totalIng > 0) { tx('Ingreso\n' + fe, cols[3], cols[4], 42, f24, '#7CFC9A'); tx('Egreso\n' + fe, cols[4], cols[5], 42, f24, '#fff') } else tx('Egreso\n' + fe, cols[3], cols[4], 42, f24, '#fff')
+    const cE = totalIng > 0 ? 4 : 3
     let y = H0, tStock = 0
     COMBOS.forEach(c => {
       const eg = egDia[c[0]] || 0, st = c[2] - ingDespues(c[0], fecha) - (hasta[c[0]] || 0); tStock += st
-      if (eg) { g.fillStyle = '#fff0f0'; g.fillRect(0, y, W, RH) }
+      const ig = ingDia[c[0]] || 0
+      if (eg) { g.fillStyle = '#fff0f0'; g.fillRect(0, y, W, RH) } else if (ig) { g.fillStyle = '#effaf1'; g.fillRect(0, y, W, RH) }
       g.fillStyle = '#000'; g.fillRect(0, y + RH - 1, W, 2)
       tx(c[0], cols[0], cols[1], y + 33, f22, '#000')
       g.textAlign = 'left'; g.font = f22b; g.fillStyle = '#000'; g.fillText(c[1], cols[1] + 8, y + 33)
       tx(String(st), cols[2], cols[3], y + 33, f22b, '#000')
-      if (eg) tx('-' + eg, cols[3], cols[4], y + 33, f24, '#C00000')
+      if (ig) tx('+' + ig, cols[3], cols[4], y + 33, f24, '#1B7A33')
+      if (eg) tx('-' + eg, cols[cE], cols[cE + 1], y + 33, f24, '#C00000')
       y += RH
     })
     g.fillStyle = '#eee'; g.fillRect(0, y, W, RH); g.fillStyle = '#000'; g.textAlign = 'left'; g.font = f22b; g.fillText('STOCK TOTAL', 12, y + 33)
-    tx(String(tStock), cols[2], cols[3], y + 33, f22b, '#000'); tx('-' + totalDia, cols[3], cols[4], y + 33, f24, '#C00000')
+    tx(String(tStock), cols[2], cols[3], y + 33, f22b, '#000'); if (totalIng > 0) tx('+' + totalIng, cols[3], cols[4], y + 33, f24, '#1B7A33')
+    if (totalDia > 0) tx('-' + totalDia, cols[cE], cols[cE + 1], y + 33, f24, '#C00000')
     const blob = await new Promise(r => cv.toBlob(r, 'image/png'))
     const file = new File([blob], 'egreso_' + fecha + '.png', { type: 'image/png' })
     if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text: textoMail }); return } catch { return } }
@@ -704,11 +712,12 @@ function TabDespacho({ ventas }) {
   }
 
   const copiar = () => {
-    const salidas = COMBOS.filter(c => egDia[c[0]] > 0)
-    if (!salidas.length) return alert('No hay egresos para esta fecha.')
+    const salidas = COMBOS.filter(c => egDia[c[0]] > 0), entradas = COMBOS.filter(c => ingDia[c[0]] > 0)
+    if (!salidas.length && !entradas.length) return alert('No hay ingresos ni egresos para esta fecha.')
     let txt = `📦 DESPACHO ALUCOWORLD\n${fechaFmt}\n${'─'.repeat(32)}\n`
+    entradas.forEach(c => { txt += `• INGRESO ${c[1]}: +${ingDia[c[0]]} placas (stock: ${c[2] - (egTotal[c[0]] || 0)})\n` })
     salidas.forEach(c => { txt += `• ${c[1]}: -${egDia[c[0]]} placas (stock: ${c[2] - (egTotal[c[0]] || 0)})\n` })
-    txt += `${'─'.repeat(32)}\nTotal: ${totalDia} placas`
+    txt += `${'─'.repeat(32)}\n${totalIng > 0 ? `Ingresaron: ${totalIng} placas\n` : ''}${totalDia > 0 ? `Despachadas: ${totalDia} placas` : ''}`
     navigator.clipboard.writeText(txt).then(() => alert('Copiado. Pegalo en WhatsApp.')).catch(() => alert(txt))
   }
 
@@ -726,6 +735,7 @@ function TabDespacho({ ventas }) {
           <div style={{ fontSize: 11, opacity: 0.8, marginTop: 2, textTransform: 'capitalize' }}>{fechaFmt}</div>
         </div>
         <div style={{ textAlign: 'right' }}>
+          {totalIng > 0 && <div style={{ fontSize: 11, opacity: 0.8 }}>Ingresaron: <b style={{ color: '#7CFC9A' }}>+{totalIng}</b></div>}
           <div style={{ fontSize: 11, opacity: 0.8 }}>Despachadas hoy</div>
           <div style={{ fontSize: 24, fontWeight: 700, color: totalDia > 0 ? '#ffcc44' : '#aaa' }}>{totalDia}</div>
         </div>
@@ -735,6 +745,7 @@ function TabDespacho({ ventas }) {
           <thead><tr>
             <th style={S.th}>CÓDIGO</th><th style={S.th}>DESCRIPCIÓN</th>
             <th style={{ ...S.th, textAlign: 'center' }}>STOCK ACTUAL</th>
+            {totalIng > 0 && <th style={{ ...S.th, textAlign: 'center', background: '#1B7A33', color: '#fff' }}>INGRESO {fmtF(fecha)}{contDia ? ' (' + contDia + ')' : ''}</th>}
             <th style={{ ...S.th, textAlign: 'center', background: '#C00000', color: '#fff' }}>EGRESO {fmtF(fecha)}</th>
           </tr></thead>
           <tbody>
@@ -745,6 +756,7 @@ function TabDespacho({ ventas }) {
                   <td style={{ ...S.td, fontSize: 11, color: '#555' }}>{c[0]}</td>
                   <td style={{ ...S.td, fontWeight: 500 }}>{c[1]}</td>
                   <td style={{ ...S.td, textAlign: 'center', fontWeight: 700, color: '#1F3864' }}>{actual}</td>
+                  {totalIng > 0 && <td style={{ ...S.td, textAlign: 'center', fontWeight: 700, color: ingDia[c[0]] > 0 ? '#1B7A33' : '#ccc', background: ingDia[c[0]] > 0 ? '#effaf1' : 'inherit' }}>{ingDia[c[0]] > 0 ? `+${ingDia[c[0]]}` : '—'}</td>}
                   <td style={{ ...S.td, textAlign: 'center', fontWeight: 700, color: sal > 0 ? '#C00000' : '#ccc', background: sal > 0 ? '#fff0f0' : 'inherit' }}>{sal > 0 ? `-${sal}` : '—'}</td>
                 </tr>
               )
@@ -752,6 +764,7 @@ function TabDespacho({ ventas }) {
             <tr style={{ background: '#1F3864' }}>
               <td colSpan={2} style={{ ...S.td, color: '#fff', fontWeight: 700 }}>STOCK TOTAL</td>
               <td style={{ ...S.td, textAlign: 'center', color: '#fff', fontWeight: 700 }}>{totalStock}</td>
+              {totalIng > 0 && <td style={{ ...S.td, textAlign: 'center', color: '#fff', fontWeight: 700 }}>+{totalIng}</td>}
               <td style={{ ...S.td, textAlign: 'center', color: '#fff', fontWeight: 700 }}>{totalDia > 0 ? `-${totalDia}` : '—'}</td>
             </tr>
           </tbody>
