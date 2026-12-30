@@ -629,8 +629,17 @@ function TabCobros({ cobros, ventas, onAdd, onDelete }) {
     onAdd({ ...f, cliente: clienteAuto })
     sf({ fac: '', fecha: hoy(), monto: '', tipo: 'ADELANTO', medio: 'TRANSFERENCIA' })
   }
+  const caja = cobros.filter(c => c.medio === 'CAJA DEPOSITO')
+  const cajaTotal = caja.reduce((a, c) => a + (parseFloat(c.monto) || 0), 0)
   return (
     <div>
+      {caja.length > 0 && (
+        <div style={{ ...S.card, borderLeft: '4px solid #e0a100', background: '#fffaf0' }}>
+          <div style={S.cardTitle}>Caja depósito: efectivo para retirar</div>
+          <div style={{ fontSize: 22, fontWeight: 700, color: '#7a5b00' }}>{fmt(cajaTotal)}</div>
+          <div style={{ fontSize: 12, color: '#666', marginTop: 6 }}>{caja.map(c => `${c.cliente || c.fac} ${fmt(c.monto)} (${fmtF(c.fecha)})`).join(' · ')}</div>
+        </div>
+      )}
       <div style={S.card}>
         <div style={S.cardTitle}>Registrar cobro</div>
         <div style={S.formRow}>
@@ -639,7 +648,7 @@ function TabCobros({ cobros, ventas, onAdd, onDelete }) {
           <FG l="Fecha"><input type="date" style={S.input} value={f.fecha} onChange={e => set('fecha', e.target.value)} /></FG>
           <FG l="Monto"><input type="number" style={S.input} value={f.monto} onChange={e => set('monto', e.target.value)} placeholder="0" /></FG>
           <FG l="Tipo"><select style={S.input} value={f.tipo} onChange={e => set('tipo', e.target.value)}><option>ADELANTO</option><option>PARCIAL</option><option>SALDO FINAL</option></select></FG>
-          <FG l="Medio"><select style={S.input} value={f.medio} onChange={e => set('medio', e.target.value)}><option>TRANSFERENCIA</option><option>EFECTIVO</option><option>CHEQUE</option><option>OTRO</option></select></FG>
+          <FG l="Medio"><select style={S.input} value={f.medio} onChange={e => set('medio', e.target.value)}><option>TRANSFERENCIA</option><option>EFECTIVO</option><option value="CAJA DEPOSITO">CAJA DEPÓSITO (efectivo cobrado en el depósito)</option><option>ECHEQ</option><option>CHEQUE</option><option>RETENCION</option><option>OTRO</option></select></FG>
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button style={S.btnPrimary} onClick={handleAdd}>Registrar cobro</button></div>
       </div>
@@ -653,7 +662,7 @@ function TabCobros({ cobros, ventas, onAdd, onDelete }) {
                 <td style={S.td}>{fmtF(c.fecha)}</td><td style={S.td}>{c.fac}</td><td style={S.td}>{c.cliente}</td>
                 <td style={{ ...S.td, textAlign: 'right', fontWeight: 600 }}>{fmt(c.monto)}</td>
                 <td style={S.td}><span style={S.badgeWarn}>{c.tipo}</span></td>
-                <td style={S.td}>{c.medio}</td>
+                <td style={S.td}>{c.medio === 'CAJA DEPOSITO' ? <span style={{ background: '#FFF1B8', color: '#7A5B00', padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 600 }}>CAJA DEPÓSITO</span> : c.medio}</td>
                 <td style={S.td}><button style={S.btnDanger} onClick={() => onDelete(c.id)}>×</button></td>
               </tr>
             ))}
