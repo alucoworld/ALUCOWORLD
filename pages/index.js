@@ -593,6 +593,27 @@ function TabImportar({ ventas, onVenta, onCobro, onUpdate }) {
           <a href="/api/backup?formato=csv&tabla=cobros" style={{ padding: '8px 14px', background: '#eee', color: '#171D80', borderRadius: 8, fontSize: 13, textDecoration: 'none' }}>Cobros (Excel/CSV)</a>
         </div>
       </div>
+      <AccesoClaude />
+    </div>
+  )
+}
+
+function AccesoClaude() {
+  const [url, setUrl] = useState('')
+  const [msg, setMsg] = useState('')
+  const generar = async () => { setMsg(''); try { const r = await fetch('/api/acceso-claude', { method: 'POST' }); const d = await r.json(); if (r.ok) setUrl(d.url); else setMsg(d.error || 'No se pudo generar') } catch { setMsg('Sin conexión') } }
+  const revocar = async () => { try { await fetch('/api/acceso-claude', { method: 'DELETE' }); setUrl(''); setMsg('Acceso revocado.') } catch { setMsg('Sin conexión') } }
+  const copiar = async () => { try { await navigator.clipboard.writeText(url); setMsg('Link copiado.') } catch { setMsg('Mantené apretado el link para copiarlo.') } }
+  return (
+    <div style={{ marginTop: 20, paddingTop: 14, borderTop: '1px solid #eee' }}>
+      <div style={S.cardTitle}>Acceso para Claude</div>
+      <p style={{ fontSize: 13, color: '#666', margin: '0 0 10px' }}>Genera un link que dura 30 días para que Claude pueda cargar y consultar datos sin tu clave. Pegalo en el chat. Generar uno nuevo anula el anterior.</p>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button style={S.btnPrimary} onClick={generar}>Generar link (30 días)</button>
+        <button style={{ padding: '8px 14px', background: '#FCEBEB', color: '#791F1F', border: 0, borderRadius: 8, fontSize: 13 }} onClick={revocar}>Revocar acceso</button>
+      </div>
+      {url && <div style={{ marginTop: 10 }}><input readOnly value={url} onFocus={e => e.target.select()} style={{ width: '100%', boxSizing: 'border-box', padding: 10, fontSize: 12, border: '1px solid #ccd', borderRadius: 8 }} /><button style={{ ...S.btnPrimary, marginTop: 8 }} onClick={copiar}>Copiar link</button></div>}
+      {msg && <div style={{ marginTop: 8, fontSize: 13, color: '#27500A' }}>{msg}</div>}
     </div>
   )
 }

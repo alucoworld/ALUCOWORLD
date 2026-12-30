@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 
 // Login con contrasena + codigo de verificacion (TOTP). Se activa solo si en Vercel existe APP_PASSWORD.
-const ABIERTOS = ['/login', '/api/login', '/api/cron-backup', '/sw.js', '/manifest.json', '/favicon.ico', '/logo-blanco.png', '/icon-192.png', '/icon-512.png']
+const ABIERTOS = ['/login', '/api/login', '/api/entrar', '/api/cron-backup', '/sw.js', '/manifest.json', '/favicon.ico', '/logo-blanco.png', '/icon-192.png', '/icon-512.png']
 export const config = { matcher: '/((?!_next/static|_next/image).*)' }
 
 const enc = new TextEncoder()
@@ -28,6 +28,17 @@ export async function middleware(req) {
   if (exp && sig && Number(exp) > Date.now()) {
     const esperada = await firma(exp, pass + ':' + (process.env.TOTP_SECRET || ''))
     if (esperada === sig) return conRol(req, 'admin')
+  }
+  // Acceso temporal de Claude: cookie con token; se valida contra el hash guardado (se puede revocar desde la app)
+  const ct = req.cookies.get('aw_claude')?.value
+  if (ct && process.env.KV_REST_API_URL) {
+    try {
+      const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(ct)))).map(b => b.toString(16).padStart(2, '0')).join('')
+      const r = await fetch(process.env.KV_REST_API_URL + '/get/acceso-claude', { headers: { Authorization: 'Bearer ' + process.env.KV_REST_API_TOKEN }, cache: 'no-store' })
+      let reg = (await r.json()).result
+      if (typeof reg === 'string') reg = JSON.parse(reg)
+      if (reg && reg.hash === h && reg.exp > Date.now()) return conRol(req, 'claude')
+    } catch {}
   }
   // Acceso de solo lectura (oficina): clave aparte APP_VIEW_PASSWORD, sin codigo. Solo puede leer.
   const vpass = process.env.APP_VIEW_PASSWORD
