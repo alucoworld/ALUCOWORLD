@@ -378,8 +378,8 @@ function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
                   <td style={{ ...S.td, fontWeight: 600 }}>{v.fac}</td>
                   <td style={S.td}>{fmtF(v.fecha)}</td>
                   <td style={S.td}>{v.cliente}
-                    {(v.otros > 0 || v.flete > 0) && <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>
-                      Placas {fmt(v.placas)}{v.otros > 0 && ` · Selladores y pistolas ${fmt(v.otros)}`}{v.flete > 0 && ` · Embalaje y flete ${fmt(v.flete)}`}
+                    {(v.otros > 0 || v.flete > 0 || v.concepto) && <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>
+                      {v.concepto || 'Placas'} {fmt(v.placas)}{v.otros > 0 && ` · Selladores y pistolas ${fmt(v.otros)}`}{v.flete > 0 && ` · Embalaje y flete ${fmt(v.flete)}`}
                     </div>}
                   </td>
                   <td style={S.td}><MBadge m={v.modal} /></td>
