@@ -297,7 +297,7 @@ function TabDashboard({ ventas, cobros, irA }) {
           {ultimas.map(v => (
             <div key={v.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '6px 0', borderBottom: '0.5px solid #eee', fontSize: 13 }}>
               <span>{fmtF(v.fecha)} · <b>{v.cliente}</b></span>
-              <span style={{ whiteSpace: 'nowrap' }}>{fmt(sivaDe(v))} <EBadge e={v.estado} /></span>
+              <span style={{ whiteSpace: 'nowrap' }}>{fmt(sivaDe(v))} <EBadge e={estadoVisible(v, cobros)} /></span>
             </div>
           ))}
           {!ultimas.length && <div style={{ color: '#888', fontSize: 13 }}>Sin ventas todavía.</div>}
@@ -383,7 +383,7 @@ function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
                     </div>}
                   </td>
                   <td style={S.td}><MBadge m={v.modal} /></td>
-                  <td style={S.td}><EBadge e={v.estado} /></td>
+                  <td style={S.td}><EBadge e={estadoVisible(v, todosCobros)} /></td>
                   <td style={{ ...S.td, textAlign: 'center', fontWeight: 600 }}>{(() => { const n = (v.lineas || []).reduce((a, l) => a + (Number(l.cant) || 0), 0); return n || '–' })()}</td>
                   <td style={{ ...S.td, textAlign: 'right' }}>{fmt(s)}</td>
                   <td style={{ ...S.td, textAlign: 'right', color: '#854F0B' }}>{fmt(c - s)}</td>
@@ -1036,10 +1036,18 @@ function MBadge({ m }) {
   const [bg, color, label] = map[m] || ['#eee','#333',m]
   return <span style={{ background: bg, color, padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500 }}>{label}</span>
 }
+// Si el cobro de la venta esta en CAJA DEPOSITO (efectivo todavia en el deposito), el estado muestra eso en vez de COBRADO
+const estadoVisible = (v, cobros) => {
+  const e = v.estado || ''
+  if (!e.startsWith('COBRADO') || !cobros) return e
+  const caja = cobros.some(c => String(c.fac) === String(v.fac) && c.medio === 'CAJA DEPOSITO')
+  return caja ? e.replace('COBRADO', 'CAJA DEPÓSITO') : e
+}
 function EBadge({ e }) {
   // Semaforo: rojo = pendiente, amarillo = solo cobrado o solo entregado (o entrega parcial), verde = cobrado y entregado
   const ROJO = ['#FADBD8','#A32D2D'], AMARILLO = ['#FFF1B8','#7A5B00'], VERDE = ['#D5F0D0','#1E6B1E']
-  const map = { 'PENDIENTE': ROJO, 'COBRADO': AMARILLO, 'ENTREGADO': AMARILLO, 'PRE ENTREGA': AMARILLO, 'COBRADO+PRE ENTREGA': AMARILLO, 'COBRADO+ENTREGADO': VERDE }
+  const NARANJA = ['#FFDDB3','#8A4B00']
+  const map = { 'CAJA DEPÓSITO': NARANJA, 'CAJA DEPÓSITO+ENTREGADO': NARANJA, 'CAJA DEPÓSITO+PRE ENTREGA': NARANJA, 'PENDIENTE': ROJO, 'COBRADO': AMARILLO, 'ENTREGADO': AMARILLO, 'PRE ENTREGA': AMARILLO, 'COBRADO+PRE ENTREGA': AMARILLO, 'COBRADO+ENTREGADO': VERDE }
   const [bg, color] = map[e] || ['#eee','#333']
   return <span style={{ background: bg, color, padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500 }}>{e}</span>
 }
