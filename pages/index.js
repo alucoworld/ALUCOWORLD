@@ -790,13 +790,15 @@ function TabObras({ ventas, cobros, onUpdate }) {
     const pt = cab.presupuestoTotal || 0
     const s = vs.reduce((a, v) => a + sivaDe(v), 0), c = vs.reduce((a, v) => a + civaDe(v), 0)
     const k = c > 0 ? s / c : 1 / 1.21
-    const cobFac = vs.reduce((a, v) => a + cobPara(v.fac, cobros), 0)
+    // una factura marcada COBRADA se toma como cobrada completa aunque falte cargar el detalle del pago
+    const cobDe = v => String(v.estado || '').startsWith('COBRADO') ? Math.max(civaDe(v), cobPara(v.fac, cobros)) : cobPara(v.fac, cobros)
+    const cobFac = vs.reduce((a, v) => a + cobDe(v), 0)
     const acu = cab.obraId ? cobros.filter(x => x.fac === 'PPTO-' + cab.obraId).reduce((a, x) => a + (parseFloat(x.monto) || 0), 0) : 0
     const por = pt > 0 ? Math.max(pt - s, 0) : 0
     // el efectivo a cuenta cubre primero lo que todavia no se facturo; el excedente baja el saldo facturado
     const cubre = Math.min(acu, por), por2 = por - cubre
     const saldo = c - cobFac - (acu - cubre)
-    const facturas = vs.map(v => { const t = civaDe(v), cb = cobPara(v.fac, cobros); return { v, t, cb, sd: t - cb } })
+    const facturas = vs.map(v => { const t = civaDe(v), cb = cobDe(v); return { v, t, cb, sd: t - cb } })
     const sinRetirar = vs.filter(v => !salio(v)).reduce((a, v) => a + (v.lineas || []).reduce((x, l) => x + (parseFloat(l.cant) || 0), 0), 0)
     const cobradoNet = cobFac * k + acu, saldoNet = Math.max(saldo * k, 0)
     return { vs, cab, pt, s, c, k, facturas, cobFac, acu, por: por2, saldo, saldoNet, cobradoNet, sinRetirar }
