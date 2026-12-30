@@ -27,6 +27,10 @@ const INGRESOS = [
   { fecha: '2026-12-28', cont: 'T30', combo: '1008002-1008014', cant: 180 },
   { fecha: '2026-12-28', cont: 'T30', combo: '1006015-1008009', cant: 90 },
   { fecha: '2026-12-28', cont: 'T30', combo: '1006015+1008024', cant: 90 },
+  { fecha: '2026-12-29', cont: 'T31', combo: '1008002-1008014', cant: 200 },
+  { fecha: '2026-12-29', cont: 'T31', combo: '1008002-1006001', cant: 180 },
+  { fecha: '2026-12-29', cont: 'T31', combo: '1006015-1008009', cant: 120 },
+  { fecha: '2026-12-29', cont: 'T31', combo: '1008014-1008007', cant: 90 },
 ]
 const ingDe = cod => INGRESOS.filter(i => i.combo === cod).reduce((a, i) => a + i.cant, 0)
 const ingDespues = (cod, fecha) => INGRESOS.filter(i => i.combo === cod && i.fecha > fecha).reduce((a, i) => a + i.cant, 0)
