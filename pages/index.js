@@ -455,7 +455,9 @@ function TabNueva({ onSave, onCancel }) {
             <option value="PENDIENTE">Pendiente (sin cobrar ni entregar)</option>
             <option value="COBRADO">Cobrado</option>
             <option value="ENTREGADO">Entregado</option>
+            <option value="PRE ENTREGA">Pre entrega (retiró una parte, faltan placas)</option>
             <option value="COBRADO+ENTREGADO">Cobrado + Entregado</option>
+            <option value="COBRADO+PRE ENTREGA">Cobrado + Pre entrega (faltan placas)</option>
           </select>
         </FG>
         <FG l="Fecha entrega"><input type="date" style={S.input} value={f.entrega} onChange={e => set('entrega', e.target.value)} /></FG>
@@ -1026,7 +1028,7 @@ function MBadge({ m }) {
   return <span style={{ background: bg, color, padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500 }}>{label}</span>
 }
 function EBadge({ e }) {
-  const map = { 'PENDIENTE': ['#FAEEDA','#633806'], 'COBRADO': ['#EAF3DE','#27500A'], 'ENTREGADO': ['#E6F1FB','#0C447C'], 'COBRADO+ENTREGADO': ['#EEEDFE','#3C3489'] }
+  const map = { 'PENDIENTE': ['#FAEEDA','#633806'], 'COBRADO': ['#EAF3DE','#27500A'], 'ENTREGADO': ['#E6F1FB','#0C447C'], 'COBRADO+ENTREGADO': ['#EEEDFE','#3C3489'], 'PRE ENTREGA': ['#FFF1D6','#8A5200'], 'COBRADO+PRE ENTREGA': ['#FFF1D6','#8A5200'] }
   const [bg, color] = map[e] || ['#eee','#333']
   return <span style={{ background: bg, color, padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500 }}>{e}</span>
 }
