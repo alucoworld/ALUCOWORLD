@@ -13,6 +13,14 @@ export default async function handler(req, res) {
   try { lock = (await getData('login-lock')) || {}; if (Array.isArray(lock)) lock = {} } catch {}
   if (lock.hasta && Date.now() < lock.hasta) return res.status(429).json({ error: 'Demasiados intentos. Probá de nuevo en unos minutos.' })
   const { password = '', code = '' } = req.body || {}
+  const vpass = process.env.APP_VIEW_PASSWORD
+  if (vpass && password && igual(password, vpass) && !igual(password, pass)) {
+    try { await setData('login-lock', { fallos: 0 }) } catch {}
+    const vexp = String(Date.now() + 30 * 24 * 3600 * 1000)
+    const vsig = crypto.createHmac('sha256', vpass + ':' + pass).update(vexp + ':view').digest('hex')
+    res.setHeader('Set-Cookie', `aw_view=${vexp}.${vsig}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${30 * 24 * 3600}`)
+    return res.status(200).json({ ok: true, rol: 'view' })
+  }
   const okPass = igual(password, pass)
   let okCode = true
   if (secret) { const t = Date.now(); okCode = [-30000, 0, 30000].some(d => igual(String(code).replace(/\s/g, ''), totp(secret, t + d))) }

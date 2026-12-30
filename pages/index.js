@@ -55,6 +55,10 @@ const cuentaStock = v => salio(v) && v.entrega > STOCK_FECHA
 const sumLineas = (vs, eg) => vs.forEach(v => v.lineas?.forEach(l => { if (l.combo) eg[l.combo] = (eg[l.combo] || 0) + (parseFloat(l.cant) || 0) }))
 const cobPara = (fac, cobros) => cobros.filter(c => c.fac === fac).reduce((s, c) => s + (parseFloat(c.monto) || 0), 0)
 
+// Modo solo lectura (acceso de la oficina): el servidor bloquea todo lo que no sea leer; aca solo avisamos
+let SOLO_LECTURA = false
+const bloqueado = () => { if (SOLO_LECTURA) { alert('Acceso de solo lectura: no se puede cargar, editar ni borrar.'); window.location.reload(); return true } return false }
+
 async function apiGet(path, fallback = []) {
   try {
     const r = await fetch(path)
@@ -68,6 +72,7 @@ async function apiGet(path, fallback = []) {
 }
 
 async function apiPost(path, body, optimistic) {
+  if (bloqueado()) return body
   const current = getCached(path) || []
   const item = { ...body, id: body.id || Date.now().toString() }
   if (optimistic) setCached(path, [...current, item])
@@ -82,6 +87,7 @@ async function apiPost(path, body, optimistic) {
 }
 
 async function apiDelete(path, id, cacheKey) {
+  if (bloqueado()) return
   const current = getCached(cacheKey) || []
   setCached(cacheKey, current.filter(i => i.id !== id))
   try {
@@ -92,6 +98,7 @@ async function apiDelete(path, id, cacheKey) {
 }
 
 async function apiPut(path, id, body, cacheKey) {
+  if (bloqueado()) return
   const current = getCached(cacheKey) || []
   setCached(cacheKey, current.map(i => i.id === id ? { ...i, ...body } : i))
   try {
@@ -107,6 +114,7 @@ export default function App() {
   const [cobros, setCobros] = useState([])
   const [online, setOnline] = useState(true)
   const [syncing, setSyncing] = useState(false)
+  const [soloLectura, setSoloLectura] = useState(false)
 
   const load = useCallback(async () => {
     setSyncing(true)
@@ -116,6 +124,7 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    fetch('/api/me', { cache: 'no-store' }).then(r => r.json()).then(d => { if (d && d.rol === 'view') { SOLO_LECTURA = true; setSoloLectura(true); setTab(t => (t === 1 || t === 8) ? 9 : t) } }).catch(() => {})
     load()
     const onOnline = () => { setOnline(true); load() }
     const onOffline = () => setOnline(false)
@@ -167,8 +176,9 @@ export default function App() {
           <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)' }}>{online ? 'online' : 'offline'}</span>
         </div>
       </div>
+      {soloLectura && <div style={{ background: '#fff3cd', color: '#7a5b00', fontSize: 13, textAlign: 'center', padding: '6px 10px', borderBottom: '1px solid #f0dc9a' }}>👁 Acceso de solo lectura: podés ver todo, pero no cargar ni modificar.</div>}
       <div style={S.tabs}>
-        {ORDEN_TABS.map(i => [TABS[i], i]).map(([t, i]) => (
+        {ORDEN_TABS.filter(i => !(soloLectura && (i === 1 || i === 8))).map(i => [TABS[i], i]).map(([t, i]) => (
           <button key={i} onClick={() => setTab(i)} style={{ ...S.tab, ...(tab === i ? S.tabActive : {}) }}>{t}</button>
         ))}
       </div>

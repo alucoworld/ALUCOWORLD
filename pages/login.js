@@ -21,7 +21,7 @@ export default function Login() {
       <form onSubmit={entrar} style={{ background: '#fff', borderRadius: 14, padding: 24, width: '100%', maxWidth: 340 }}>
         <div style={{ fontWeight: 800, fontSize: 20, color: '#171c7e', marginBottom: 16 }}>ALUCOWORLD</div>
         <input style={inp} type="password" placeholder="Contraseña" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} />
-        <input style={inp} type="text" inputMode="numeric" placeholder="Código de verificación (6 dígitos)" autoComplete="one-time-code" maxLength={7} value={code} onChange={e => setCode(e.target.value)} />
+        <input style={inp} type="text" inputMode="numeric" placeholder="Código de verificación (solo administrador)" autoComplete="one-time-code" maxLength={7} value={code} onChange={e => setCode(e.target.value)} />
         {msg && <div style={{ color: '#a32d2d', fontSize: 13, marginBottom: 10 }}>{msg}</div>}
         <button disabled={busy || !password} style={{ width: '100%', padding: 12, fontSize: 16, background: '#171c7e', color: '#fff', border: 0, borderRadius: 8 }}>{busy ? 'Ingresando…' : 'Ingresar'}</button>
       </form>
