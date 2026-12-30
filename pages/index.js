@@ -1041,13 +1041,13 @@ const estadoVisible = (v, cobros) => {
   const e = v.estado || ''
   if (!e.startsWith('COBRADO') || !cobros) return e
   const caja = cobros.some(c => String(c.fac) === String(v.fac) && c.medio === 'CAJA DEPOSITO')
-  return caja ? e.replace('COBRADO', 'CAJA DEPÓSITO') : e
+  return caja ? e.replace('COBRADO', 'C DEPOSITO') : e
 }
 function EBadge({ e }) {
   // Semaforo: rojo = pendiente, amarillo = solo cobrado o solo entregado (o entrega parcial), verde = cobrado y entregado
   const ROJO = ['#FADBD8','#A32D2D'], AMARILLO = ['#FFF1B8','#7A5B00'], VERDE = ['#D5F0D0','#1E6B1E']
   const NARANJA = ['#FFDDB3','#8A4B00']
-  const map = { 'CAJA DEPÓSITO': NARANJA, 'CAJA DEPÓSITO+ENTREGADO': NARANJA, 'CAJA DEPÓSITO+PRE ENTREGA': NARANJA, 'PENDIENTE': ROJO, 'COBRADO': AMARILLO, 'ENTREGADO': AMARILLO, 'PRE ENTREGA': AMARILLO, 'COBRADO+PRE ENTREGA': AMARILLO, 'COBRADO+ENTREGADO': VERDE }
+  const map = { 'C DEPOSITO': NARANJA, 'C DEPOSITO+ENTREGADO': NARANJA, 'C DEPOSITO+PRE ENTREGA': NARANJA, 'PENDIENTE': ROJO, 'COBRADO': AMARILLO, 'ENTREGADO': AMARILLO, 'PRE ENTREGA': AMARILLO, 'COBRADO+PRE ENTREGA': AMARILLO, 'COBRADO+ENTREGADO': VERDE }
   const [bg, color] = map[e] || ['#eee','#333']
   return <span style={{ background: bg, color, padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500 }}>{e}</span>
 }
