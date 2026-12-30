@@ -779,7 +779,8 @@ function TabDespacho({ ventas }) {
 }
 
 function TabObras({ ventas, cobros, onUpdate }) {
-  const [todas, setTodas] = useState(false)
+  const [filtro, setFiltro] = useState('accion')
+  const [abierta, setAbierta] = useState(null)
   const obras = ventas.filter(v => String(v.modal || '').startsWith('OBRA'))
   const mapa = {}
   obras.forEach(v => { const k = v.obraId ? 'o' + v.obraId : v.id; (mapa[k] = mapa[k] || []).push(v) })
@@ -788,50 +789,98 @@ function TabObras({ ventas, cobros, onUpdate }) {
     const cab = vs.find(v => v.presupuestoTotal > 0) || vs[0]
     const pt = cab.presupuestoTotal || 0
     const s = vs.reduce((a, v) => a + sivaDe(v), 0), c = vs.reduce((a, v) => a + civaDe(v), 0)
-    const facs = vs.map(v => v.fac)
+    const k = c > 0 ? s / c : 1 / 1.21
     const cobFac = vs.reduce((a, v) => a + cobPara(v.fac, cobros), 0)
     const acu = cab.obraId ? cobros.filter(x => x.fac === 'PPTO-' + cab.obraId).reduce((a, x) => a + (parseFloat(x.monto) || 0), 0) : 0
     const por = pt > 0 ? Math.max(pt - s, 0) : 0
-    // el efectivo a cuenta cubre primero lo que todavia no se facturo (sin IVA); el excedente baja el saldo facturado
+    // el efectivo a cuenta cubre primero lo que todavia no se facturo; el excedente baja el saldo facturado
     const cubre = Math.min(acu, por), por2 = por - cubre
-    return { vs, cab, pt, s, c, facs, cobFac, acu, por: por2, porC: por2 * 1.21, saldo: c - cobFac - (acu - cubre) }
-  }).sort((a, b) => (b.cab.fecha || '').localeCompare(a.cab.fecha || ''))
-  const lista = todas ? grupos : grupos.filter(g => g.pt > 0)
-  const sum = k => lista.reduce((a, g) => a + g[k], 0)
-  const th = ['FACTURAS','CLIENTE / OBRA','RESP.','PRESUPUESTO s/IVA','FACTURADO s/IVA','POR FACTURAR s/IVA','COBRADO (fact. + a cuenta)','SALDO FACTURADO c/IVA','TOTAL A COBRAR c/IVA']
+    const saldo = c - cobFac - (acu - cubre)
+    const facturas = vs.map(v => { const t = civaDe(v), cb = cobPara(v.fac, cobros); return { v, t, cb, sd: t - cb } })
+    const sinRetirar = vs.filter(v => !salio(v)).reduce((a, v) => a + (v.lineas || []).reduce((x, l) => x + (parseFloat(l.cant) || 0), 0), 0)
+    const cobradoNet = cobFac * k + acu, saldoNet = Math.max(saldo * k, 0)
+    return { vs, cab, pt, s, c, k, facturas, cobFac, acu, por: por2, saldo, saldoNet, cobradoNet, sinRetirar }
+  })
+  const estado = g => {
+    const faltaFact = g.pt > 0 && g.por > 1000, faltaCobrar = g.saldoNet > 1000
+    return { faltaFact, faltaCobrar, cerrada: g.pt > 0 && !faltaFact && !faltaCobrar, sinPpto: g.pt <= 0 }
+  }
+  const conPpto = grupos.filter(g => g.pt > 0)
+  const act = conPpto.filter(g => { const e = estado(g); return e.faltaFact || e.faltaCobrar })
+  const sum = (l, f) => l.reduce((a, g) => a + f(g), 0)
+  const filtros = [
+    ['accion', 'Qué hacer', act.length],
+    ['facturar', 'Falta facturar', conPpto.filter(g => estado(g).faltaFact).length],
+    ['cobrar', 'Falta cobrar', conPpto.filter(g => estado(g).faltaCobrar).length],
+    ['cerradas', 'Cerradas', conPpto.filter(g => estado(g).cerrada).length],
+    ['sinppto', 'Sin presupuesto', grupos.filter(g => g.pt <= 0).length],
+  ]
+  let lista = filtro === 'accion' ? act : filtro === 'facturar' ? conPpto.filter(g => estado(g).faltaFact) : filtro === 'cobrar' ? conPpto.filter(g => estado(g).faltaCobrar) : filtro === 'cerradas' ? conPpto.filter(g => estado(g).cerrada) : grupos.filter(g => g.pt <= 0)
+  lista = [...lista].sort((a, b) => filtro === 'cerradas' || filtro === 'sinppto' ? (b.cab.fecha || '').localeCompare(a.cab.fecha || '') : (b.saldoNet + b.por) - (a.saldoNet + a.por))
+  const m = (l, v, sub, c) => <div key={l} style={{ ...S.metric, flex: '1 1 150px' }}><div style={S.metricLabel}>{l}</div><div style={{ ...S.metricVal, ...(c ? { color: c } : {}) }}>{v}</div><div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>{sub}</div></div>
+  const chip = (txt, bg, col) => <span style={{ display: 'inline-block', padding: '4px 10px', borderRadius: 14, fontSize: 12, fontWeight: 600, background: bg, color: col, marginRight: 6, marginBottom: 4 }}>{txt}</span>
   return (
     <div>
-      <div style={S.metrics}>
-        {[['Presupuesto total', fmt(sum('pt'))], ['Facturado s/IVA', fmt(sum('s'))], ['Falta facturar c/IVA', fmt(sum('porC')), '#854F0B'], ['Cobrado', fmt(sum('cobFac') + sum('acu'))], ['Total por cobrar c/IVA', fmt(sum('saldo') + sum('porC')), '#A32D2D']].map(([l, v, c]) => (
-          <div key={l} style={S.metric}><div style={S.metricLabel}>{l}</div><div style={{ ...S.metricVal, ...(c ? { color: c } : {}) }}>{v}</div></div>
-        ))}
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+        {m('Presupuestos (obras activas)', fmt(sum(act, g => g.pt)), '+ IVA · ' + act.length + ' obras')}
+        {m('Falta facturar', fmt(sum(conPpto, g => estado(g).faltaFact ? g.por : 0)), '+ IVA', '#854F0B')}
+        {m('Facturado sin cobrar', fmt(sum(conPpto, g => g.saldoNet)), '+ IVA', '#A32D2D')}
+        {m('Cobrado (todas)', fmt(sum(conPpto, g => g.cobradoNet)), '+ IVA')}
       </div>
-      <div style={{ display: 'flex', gap: 8, paddingBottom: 10 }}>
-        <button onClick={() => setTodas(false)} style={{ ...S.btnSm, ...(!todas ? { background: '#171D80', color: '#fff' } : {}) }}>Con presupuesto ({grupos.filter(g => g.pt > 0).length})</button>
-        <button onClick={() => setTodas(true)} style={{ ...S.btnSm, ...(todas ? { background: '#171D80', color: '#fff' } : {}) }}>Todas las obras ({grupos.length})</button>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingBottom: 12 }}>
+        {filtros.map(([k, t, n]) => <button key={k} onClick={() => setFiltro(k)} style={{ ...S.btnSm, ...(filtro === k ? { background: '#171D80', color: '#fff' } : {}) }}>{t} ({n})</button>)}
       </div>
-      <div style={S.tableWrap}>
-        <table style={S.table}>
-          <thead><tr>{th.map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
-          <tbody>
-            {!lista.length && <tr><td colSpan={9} style={S.empty}>Sin obras con presupuesto. Elegí "Todas las obras" y cargá el presupuesto total.</td></tr>}
-            {lista.map((g, i) => (
-              <tr key={g.cab.id} style={i % 2 ? { background: '#fafafa' } : {}}>
-                <td style={{ ...S.td, fontWeight: 600 }}>{g.facs.join(' · ')}</td>
-                <td style={S.td}>{g.cab.cliente}{g.cab.obraId && <div style={{ fontSize: 11, color: '#888' }}>Ppto {g.cab.obraId}</div>}{g.cab.obs && <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>{g.cab.obs}</div>}</td>
-                <td style={S.td}><select style={{ ...S.input, padding: '2px 4px', fontSize: 12 }} value={g.cab.modal} onChange={e => g.vs.forEach(v => onUpdate(v.id, { modal: e.target.value }))}><option value="OBRA ALEJANDRO">Alejandro</option><option value="OBRA AGUSTIN">Agustín</option></select></td>
-                <td style={{ ...S.td, textAlign: 'right' }}><input type="number" style={{ ...S.input, width: 120, padding: '2px 6px', fontSize: 12, textAlign: 'right' }} defaultValue={g.pt || ''} placeholder="total ppto" onBlur={e => { const n = parseFloat(e.target.value) || 0; if (n !== g.pt) onUpdate(g.cab.id, { presupuestoTotal: n }) }} /></td>
-                <td style={{ ...S.td, textAlign: 'right' }}>{fmt(g.s)}</td>
-                <td style={{ ...S.td, textAlign: 'right', color: g.por > 0 ? '#854F0B' : '#3B6D11', fontWeight: 600 }}>{g.pt > 0 ? fmt(g.por) : '—'}</td>
-                <td style={{ ...S.td, textAlign: 'right' }}>{fmt(g.cobFac + g.acu)}{g.acu > 0 && <div style={{ fontSize: 11, color: '#888' }}>a cuenta {fmt(g.acu)}</div>}</td>
-                <td style={{ ...S.td, textAlign: 'right', color: g.saldo > 1 ? '#A32D2D' : '#3B6D11' }}>{fmt(g.saldo)}</td>
-                <td style={{ ...S.td, textAlign: 'right', fontWeight: 700, color: g.saldo + g.porC > 1 ? '#A32D2D' : '#3B6D11' }}>{fmt(g.saldo + g.porC)}</td>
-              </tr>
-            ))}
-            {!!lista.length && <tr style={{ background: '#f0f0f8', fontWeight: 700 }}><td style={S.td} colSpan={3}>TOTAL</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('pt'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('s'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('por'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('cobFac') + sum('acu'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('saldo'))}</td><td style={{ ...S.td, textAlign: 'right' }}>{fmt(sum('saldo') + sum('porC'))}</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      {!lista.length && <div style={S.empty}>No hay obras en esta vista.</div>}
+      {lista.map(g => {
+        const e = estado(g), base = Math.max(g.pt, g.s, 1)
+        const pF = Math.min(100, g.s / base * 100), pC = Math.min(pF, g.cobradoNet / base * 100)
+        const open = abierta === g.cab.id
+        return (
+          <div key={g.cab.id} style={{ background: '#fff', border: '1px solid #e5e5ea', borderLeft: '5px solid ' + (e.cerrada ? '#3B6D11' : e.faltaCobrar ? '#A32D2D' : e.faltaFact ? '#E0A100' : '#bbb'), borderRadius: 10, padding: 14, marginBottom: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 15 }}>{g.cab.cliente}</div>
+                <div style={{ fontSize: 12, color: '#888', marginTop: 2 }}>{g.cab.obraId ? 'Ppto ' + g.cab.obraId + ' · ' : ''}Fac. {g.vs.map(v => v.fac).join(' · ')}</div>
+              </div>
+              <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                {g.pt > 0 && <><div style={{ fontWeight: 700, fontSize: 15 }}>{fmt(g.pt)}</div><div style={{ fontSize: 11, color: '#888' }}>+ IVA presup.</div></>}
+              </div>
+            </div>
+            {g.pt > 0 && <div style={{ marginTop: 10 }}>
+              <div style={{ height: 10, background: '#eee', borderRadius: 6, position: 'relative', overflow: 'hidden' }}>
+                <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: pF + '%', background: '#E8B84A' }} />
+                <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: pC + '%', background: '#3B6D11' }} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#666', marginTop: 4 }}>
+                <span>Facturado {Math.round(g.s / base * 100)}%</span><span>Cobrado {Math.round(g.cobradoNet / base * 100)}%</span>
+              </div>
+            </div>}
+            <div style={{ marginTop: 10 }}>
+              {e.cerrada && chip('✓ Cerrada: facturada y cobrada', '#EAF3DE', '#27500A')}
+              {e.faltaFact && chip('Facturar ' + fmt(g.por) + ' + IVA (' + Math.round(g.por / g.pt * 100) + '% del ppto)', '#FFF3D6', '#854F0B')}
+              {e.faltaCobrar && chip('Cobrar ' + fmt(g.saldoNet) + ' + IVA', '#FCEBEB', '#791F1F')}
+              {g.sinRetirar > 0 && chip(g.sinRetirar + ' placas sin retirar', '#E6F0FB', '#0C447C')}
+              {e.sinPpto && chip('Cargá el presupuesto total para ver el avance', '#eee', '#555')}
+            </div>
+            {g.cab.obs && <div style={{ fontSize: 12, color: '#777', marginTop: 4, ...(open ? {} : { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }) }}>{g.cab.obs}</div>}
+            <button onClick={() => setAbierta(open ? null : g.cab.id)} style={{ ...S.btnSm, marginTop: 8 }}>{open ? 'Ocultar detalle ▲' : 'Ver detalle ▼'}</button>
+            {open && <div style={{ marginTop: 10, borderTop: '1px solid #eee', paddingTop: 10 }}>
+              <div style={{ fontSize: 12, color: '#888', marginBottom: 6 }}>Facturas (importes + IVA = total factura)</div>
+              {g.facturas.map(f => (
+                <div key={f.v.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '4px 0', borderBottom: '1px dashed #eee', gap: 8 }}>
+                  <span><strong>{f.v.fac}</strong> · {fmtF(f.v.fecha)}</span>
+                  <span>{fmt(sivaDe(f.v))} + IVA · <span style={{ color: f.sd > 1 ? '#A32D2D' : '#3B6D11', fontWeight: 600 }}>{f.sd > 1 ? 'debe ' + fmt(f.sd / 1.21 * (sinIva(f.v) ? 1.21 : 1)) + ' + IVA' : 'cobrada'}</span></span>
+                </div>
+              ))}
+              {g.acu > 0 && <div style={{ fontSize: 13, padding: '4px 0' }}>Efectivo a cuenta (sin factura): <strong>{fmt(g.acu)}</strong></div>}
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' }}>
+                <label style={{ fontSize: 12, color: '#888' }}>Presupuesto total + IVA<br /><input type="number" style={{ ...S.input, width: 140, padding: '4px 6px', fontSize: 13, textAlign: 'right' }} defaultValue={g.pt || ''} placeholder="total ppto" onBlur={ev => { const n = parseFloat(ev.target.value) || 0; if (n !== g.pt) onUpdate(g.cab.id, { presupuestoTotal: n }) }} /></label>
+                <label style={{ fontSize: 12, color: '#888' }}>Responsable<br /><select style={{ ...S.input, padding: '4px 6px', fontSize: 13 }} value={g.cab.modal} onChange={ev => g.vs.forEach(v => onUpdate(v.id, { modal: ev.target.value }))}><option value="OBRA ALEJANDRO">Alejandro</option><option value="OBRA AGUSTIN">Agustín</option></select></label>
+              </div>
+            </div>}
+          </div>
+        )
+      })}
     </div>
   )
 }
