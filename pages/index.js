@@ -1028,7 +1028,9 @@ function MBadge({ m }) {
   return <span style={{ background: bg, color, padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500 }}>{label}</span>
 }
 function EBadge({ e }) {
-  const map = { 'PENDIENTE': ['#FAEEDA','#633806'], 'COBRADO': ['#EAF3DE','#27500A'], 'ENTREGADO': ['#E6F1FB','#0C447C'], 'COBRADO+ENTREGADO': ['#EEEDFE','#3C3489'], 'PRE ENTREGA': ['#FFF1D6','#8A5200'], 'COBRADO+PRE ENTREGA': ['#FFF1D6','#8A5200'] }
+  // Semaforo: rojo = pendiente, amarillo = solo cobrado o solo entregado (o entrega parcial), verde = cobrado y entregado
+  const ROJO = ['#FADBD8','#A32D2D'], AMARILLO = ['#FFF1B8','#7A5B00'], VERDE = ['#D5F0D0','#1E6B1E']
+  const map = { 'PENDIENTE': ROJO, 'COBRADO': AMARILLO, 'ENTREGADO': AMARILLO, 'PRE ENTREGA': AMARILLO, 'COBRADO+PRE ENTREGA': AMARILLO, 'COBRADO+ENTREGADO': VERDE }
   const [bg, color] = map[e] || ['#eee','#333']
   return <span style={{ background: bg, color, padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500 }}>{e}</span>
 }
