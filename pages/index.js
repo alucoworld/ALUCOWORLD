@@ -1319,6 +1319,32 @@ const pptoCalc = p => {
 }
 const validoHasta = p => { const d = new Date((p.fecha || hoy()) + 'T12:00:00'); d.setDate(d.getDate() + (parseInt(p.validez) || 1)); return d.toISOString().slice(0, 10) }
 const diasDesde = f => f ? Math.floor((Date.now() - new Date(f + 'T12:00:00').getTime()) / 864e5) : 0
+const PO_PAGO = ['60% al confirmar el presupuesto.', '30% al inicio del procesado del material en el taller.', '10% al finalizar.']
+const PO_NOTAS = ['No incluye medios de elevación.', 'Las medidas cotizadas son según plano; toda diferencia será facturada.']
+const PO_DESC = 'Replanteo de obra e instalación — Aluminio compuesto Alucoworld, color a definir.\nMontaje de estructura de alineación — Mecanizado (corte y routeado).'
+const esObra = p => p && p.tipo === 'OBRA'
+const obraCalc = p => {
+  const tc = parseFloat(p.dolar) || 0, pl = parseFloat(p.placas) || 0, usd = parseFloat(p.usd) || 0, m2 = parseFloat(p.m2) || 0, mo = parseFloat(p.moM2) || 0
+  const material = pl * 7.5 * usd * tc, manoObra = m2 * mo
+  const items = []
+  if (material > 0 && manoObra > 0) { items.push({ concepto: 'Ítem 1 · Material: ' + pl + ' placa' + (pl === 1 ? '' : 's') + ' de aluminio compuesto (' + (pl * 7.5).toLocaleString('es-AR') + ' m²)', monto: material }); items.push({ concepto: 'Ítem 2 · Mano de obra, mecanizado y estructura (' + m2 + ' m²)', monto: manoObra }) }
+  const suma = material + manoObra
+  const fijo = parseFloat(p.totalFijo) || 0
+  const neto = fijo > 0 ? fijo : suma
+  return { items, material, manoObra, neto, iva: neto * .21, total: neto * 1.21, discriminado: items.length === 2 && !(fijo > 0) }
+}
+const presTotal = p => esObra(p) ? obraCalc(p).total : pptoCalc(p).total
+async function logoOscuro() {
+  try {
+    const img = new Image(); img.src = '/logo-blanco.png'; await img.decode()
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0)
+    const im = x.getImageData(0, 0, c.width, c.height), d = im.data
+    for (let k = 0; k < d.length; k += 4) { d[k] = 17; d[k + 1] = 18; d[k + 2] = 20 }
+    x.putImageData(im, 0, 0)
+    return { url: c.toDataURL('image/png'), w: c.width, h: c.height }
+  } catch { return null }
+}
 
 async function pdfPresupuesto(p) {
   const { jsPDF } = await import('jspdf')
@@ -1328,14 +1354,11 @@ async function pdfPresupuesto(p) {
   const n0 = x => '$ ' + Math.round(x || 0).toLocaleString('es-AR')
   const n1 = x => (x || 0).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   const col = (h) => { const [r, g, b] = rgbDe(h); return [r, g, b] }
-  let logo = null
-  try { const b = await fetch('/logo-blanco.png').then(r => r.blob()); logo = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(b) }) } catch {}
-  // encabezado
-  d.setFillColor(23, 29, 128); d.rect(0, 0, W, 78, 'F')
-  if (logo) d.addImage(logo, 'PNG', L, 16, 72, 42)
-  d.setTextColor(255); d.setFont('helvetica', 'bold'); d.setFontSize(8); d.text('PRESUPUESTO DE MATERIAL', R, 30, { align: 'right', charSpace: 1 })
-  d.setFontSize(22); d.text('N.º ' + p.numero, R, 56, { align: 'right' })
-  d.setFillColor(209, 0, 21); d.rect(0, 78, W, 3, 'F')
+  const logo = await logoOscuro()
+  if (logo) d.addImage(logo.url, 'PNG', L, 28, 62, 62 * logo.h / logo.w)
+  d.setTextColor(209, 0, 21); d.setFont('helvetica', 'bold'); d.setFontSize(7.5); d.text('PRESUPUESTO DE MATERIAL', R, 40, { align: 'right', charSpace: 1 })
+  d.setTextColor(17, 18, 20); d.setFontSize(22); d.text('N.º ' + p.numero, R, 66, { align: 'right' })
+  d.setDrawColor(227, 229, 233); d.setLineWidth(0.8); d.line(L, 86, R, 86); d.setDrawColor(209, 0, 21); d.setLineWidth(1.6); d.line(L, 86, L + 40, 86)
   // datos
   let y = 98
   d.setFillColor(244, 245, 247); d.rect(L, y, R - L, 58, 'F')
@@ -1425,7 +1448,61 @@ async function pdfPresupuesto(p) {
   return d.output('blob')
 }
 
+async function pdfObra(p) {
+  const { jsPDF } = await import('jspdf')
+  const d = new jsPDF({ unit: 'pt', format: 'a4', orientation: 'landscape' })
+  const W = 842, H = 595, X = 42, R = W - 42, CW = 350, CL = X, CR = 450
+  const c = obraCalc(p)
+  const n0 = x => '$' + Math.round(x || 0).toLocaleString('es-AR')
+  const logo = await logoOscuro()
+  if (logo) d.addImage(logo.url, 'PNG', X, 28, 56, 56 * logo.h / logo.w)
+  d.setFont('helvetica', 'bold'); d.setFontSize(8.5); d.setTextColor(17, 18, 20); d.text('Alucoworld · Placas de aluminio compuesto', R, 44, { align: 'right' })
+  d.setFont('helvetica', 'normal'); d.setTextColor(107, 114, 128); d.text('Guevara 1181, CABA, Argentina', R, 57, { align: 'right' }); d.text('+54 9 11 4949-7885 · www.alucoworld.com.ar', R, 70, { align: 'right' })
+  d.setDrawColor(227, 229, 233); d.setLineWidth(0.8); d.line(X, 96, R, 96); d.setDrawColor(209, 0, 21); d.setLineWidth(1.6); d.line(X, 96, X + 40, 96)
+  // recuadro
+  const y0 = 112; d.setFillColor(244, 245, 247); d.rect(X, y0, R - X, 56, 'F')
+  const cab = [['CLIENTE', p.cliente, 0], ['TELÉFONO', p.telefono || '—', 180], ['E-MAIL', p.email || '—', 300], ['PRESUPUESTO N.º', p.numero, 450], ['FECHA', fmtF(p.fecha || hoy()), 560], ['VÁLIDO HASTA', fmtF(validoHasta({ fecha: p.fecha, validez: p.validez || 7 })), 650]]
+  cab.forEach(([t, v, dx]) => { d.setFont('helvetica', 'bold'); d.setFontSize(6.5); d.setTextColor(150); d.text(t, X + 16 + dx, y0 + 20, { charSpace: 0.8 }); d.setFontSize(10); d.setTextColor(17, 18, 20); const lim = dx === 0 ? 160 : dx === 300 ? 140 : 100; d.text(d.splitTextToSize(String(v), lim)[0], X + 16 + dx, y0 + 38) })
+  const sec = (x, y, n, t) => { d.setFont('helvetica', 'bold'); d.setFontSize(9); d.setTextColor(209, 0, 21); d.text(String(n).padStart(2, '0'), x, y); d.setFontSize(8.5); d.setTextColor(23, 29, 128); d.text(t.toUpperCase(), x + 22, y, { charSpace: 0.9 }); return y + 17 }
+  const para = (txt, x, y, w, sz, rgb, bold) => { d.setFont('helvetica', bold ? 'bold' : 'normal'); d.setFontSize(sz); d.setTextColor(...rgb); const ls = d.splitTextToSize(txt, w); ls.forEach((l, k) => d.text(l, x, y + k * sz * 1.45)); return y + ls.length * sz * 1.45 }
+  const INK = [17, 18, 20], GR = [107, 114, 128]
+  // columna izquierda
+  let yl = sec(CL, 206, 1, 'Descripción del trabajo')
+  String(p.descripcion || PO_DESC).split('\n').filter(Boolean).forEach(l => { yl = para(l, CL, yl, CW, 9.2, INK) })
+  yl += 8
+  if (p.obra) { d.setFont('helvetica', 'bold'); d.setFontSize(9.2); d.setTextColor(...INK); d.text(p.obra, CL, yl); yl += 8 }
+  const cant = []
+  if (parseFloat(p.m2)) cant.push(['Total mano de obra', p.m2 + ' m²'])
+  if (parseFloat(p.placas)) cant.push(['Placas de ' + (p.medida || '1,5 × 5 m'), p.placas + ' placa' + (String(p.placas) === '1' ? '' : 's')])
+  cant.forEach(([a, b]) => { yl += 8; d.setFont('helvetica', 'normal'); d.setFontSize(9.2); d.setTextColor(...GR); d.text(a, CL, yl); d.setFont('helvetica', 'bold'); d.setTextColor(...INK); d.text(b, CL + CW, yl, { align: 'right' }); yl += 5; d.setDrawColor(227, 229, 233); d.setLineWidth(0.5); d.line(CL, yl, CL + CW, yl) })
+  yl += 16
+  String(p.notas || PO_NOTAS.join('\n')).split('\n').filter(Boolean).forEach(l => { d.setFont('helvetica', 'bold'); d.setFontSize(9); d.setTextColor(209, 0, 21); d.text('·', CL, yl); yl = para(l, CL + 8, yl, CW - 8, 8.5, GR) + 2 })
+  // columna derecha
+  let yr = 206
+  const secs = [['Plazo de ejecución', [p.plazo || 'A definir.']], ['Ubicación de la obra', [p.ubicacion || 'A definir.']], ['Tramitación municipal', [p.tramitacion || 'Los permisos municipales y otros quedan a cargo del contratante.']], ['Forma de pago', String(p.pago || PO_PAGO.join('\n')).split('\n').filter(Boolean)]]
+  secs.forEach(([t, ls], k) => { yr = sec(CR, yr, k + 2, t); ls.forEach(l => { yr = para(l, CR, yr, R - CR, 9.2, INK) }); yr += 12 })
+  // items + total
+  let yt = Math.max(yl, yr) + 10
+  if (c.discriminado) { c.items.forEach(it => { yt += 12; d.setFont('helvetica', 'normal'); d.setFontSize(9.2); d.setTextColor(...GR); d.text(it.concepto, X + 22, yt); d.setFont('helvetica', 'bold'); d.setTextColor(...INK); d.text(n0(it.monto), R, yt, { align: 'right' }); yt += 4; d.setDrawColor(227, 229, 233); d.line(X + 22, yt, R, yt) }); yt += 14 }
+  if (yt > 470) { d.addPage(); yt = 60 }
+  d.setDrawColor(227, 229, 233); d.setLineWidth(0.8); d.line(X, yt, R, yt); d.setDrawColor(209, 0, 21); d.setLineWidth(1.2); d.line(X, yt, X + 40, yt)
+  d.line; d.setDrawColor(227, 229, 233); d.setLineWidth(0.8); d.line(X, yt + 52, R, yt + 52)
+  d.setFont('helvetica', 'bold'); d.setFontSize(10); d.setTextColor(209, 0, 21); d.text('06', X, yt + 22)
+  d.setFontSize(8.5); d.setTextColor(23, 29, 128); d.text((c.discriminado ? 'TOTAL LLAVE EN MANO' : 'TOTAL PRESUPUESTO'), X + 22, yt + 22, { charSpace: 0.9 })
+  d.setFont('helvetica', 'normal'); d.setFontSize(8.5); d.setTextColor(...GR)
+  d.text(c.discriminado ? 'El material puede adquirirse en forma independiente (Ítem 1).' : 'Precio final por el trabajo descripto.', X + 22, yt + 38)
+  d.setFont('helvetica', 'bold'); d.setFontSize(17); d.setTextColor(...INK); d.text(n0(c.neto) + ' + IVA', R, yt + 28, { align: 'right' })
+  d.setFont('helvetica', 'normal'); d.setFontSize(7.5); d.setTextColor(154, 160, 170); d.text('Tipo de cambio de referencia: ' + n0(parseFloat(p.dolar)) + ' (BNA)', R, yt + 42, { align: 'right' })
+  para('Todo lo no cotizado en el presente será considerado "adicional" y será facturado. El presupuesto se actualizará con el tipo de cambio BNA.', X, yt + 66, R - X, 7.5, [154, 160, 170])
+  // pie
+  const n = d.getNumberOfPages()
+  for (let k = 1; k <= n; k++) { d.setPage(k); d.setFont('helvetica', 'normal'); d.setFontSize(7.5); d.setTextColor(154, 160, 170); d.text('www.alucoworld.com.ar  ·  info@alucoworld.com.ar  ·  @alucoworld', X, H - 30); d.text('Página ' + k + ' de ' + n, R, H - 30, { align: 'right' }) }
+  return d.output('blob')
+}
+const pdfDe = p => esObra(p) ? pdfObra(p) : pdfPresupuesto(p)
+
 const PPTO_VACIO = () => ({ cliente: '', telefono: '', fecha: hoy(), validez: 1, dolar: PPTO_TC, entrega: 'Inmediata', corte: false, pago: PPTO_PAGO, descPct: '', obs: '', items: [{ codigo: '1008002', nombre: 'Bright Silver', placas: '', usd: '' }] })
+const OBRA_VACIA = () => ({ tipo: 'OBRA', cliente: '', telefono: '', email: '', obra: '', fecha: hoy(), validez: 7, dolar: PPTO_TC, descripcion: PO_DESC, placas: '', usd: '', m2: '', moM2: '', totalFijo: '', plazo: '', ubicacion: '', tramitacion: 'Los permisos municipales y otros quedan a cargo del contratante.', pago: PO_PAGO.join('\n'), notas: PO_NOTAS.join('\n') })
 const ESTADO_PPTO = { BORRADOR: ['#eee', '#555'], ENVIADO: ['#E6F1FB', '#0C447C'], GANADO: ['#EAF3DE', '#27500A'], PERDIDO: ['#FCEBEB', '#791F1F'] }
 
 function TabPresupuestos() {
@@ -1439,6 +1516,7 @@ function TabPresupuestos() {
   const guardar = async (estado) => {
     if (bloqueado()) return
     if (!f.cliente.trim()) return alert('Falta el nombre del cliente.')
+    if (esObra(f)) { if (!(obraCalc(f).neto > 0)) return alert('Cargá placas + m² de mano de obra con sus precios, o un total fijo.') } else
     if (!f.items.length || f.items.some(i => !(parseFloat(i.placas) > 0) || !(parseFloat(i.usd) > 0))) return alert('Completá placas y USD/m² en cada renglón.')
     setBusy(true)
     const body = { ...f, estado: estado || f.estado || 'BORRADOR' }
@@ -1447,7 +1525,7 @@ function TabPresupuestos() {
     setBusy(false); setF(null); cargar()
   }
   const compartir = async (p) => {
-    const blob = await pdfPresupuesto(p)
+    const blob = await pdfDe(p)
     const file = new File([blob], 'Presupuesto - ' + p.numero + ' - ' + p.cliente.replace(/[^\w ]/g, '') + '.pdf', { type: 'application/pdf' })
     if (p.estado === 'BORRADOR' || !p.estado) put(p.id, { estado: 'ENVIADO', fechaEnvio: hoy() })
     try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Presupuesto ' + p.numero }); return } } catch { return }
@@ -1459,7 +1537,7 @@ function TabPresupuestos() {
     window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(txt), '_blank')
   }
   const seg = p => { const base = p.fechaEnvio || p.fecha; return diasDesde(base) }
-  const totalDe = p => pptoCalc(p).total
+  const totalDe = p => presTotal(p)
   const abiertos = lista.filter(p => p.estado === 'ENVIADO')
   const ganados = lista.filter(p => p.estado === 'GANADO'), perdidos = lista.filter(p => p.estado === 'PERDIDO')
   const llamar = abiertos.filter(p => seg(p) >= 2)
@@ -1470,6 +1548,53 @@ function TabPresupuestos() {
   const elegir = (i, cod) => {
     const cc = CARTA.find(c => c[1] === cod); const cb = COMBOS.find(c => c[0] === cod)
     setF(x => ({ ...x, items: x.items.map((it, j) => j === i ? { ...it, codigo: cod, nombre: cc ? cc[0] : cb ? cb[1].replace('ACM ', '') : cod } : it) }))
+  }
+  if (f && esObra(f)) {
+    const c = obraCalc(f)
+    const I = (k, ph, extra) => <input style={S.input} value={f[k]} placeholder={ph} onChange={e => setF({ ...f, [k]: e.target.value })} {...extra} />
+    const T = (k, rows) => <textarea style={{ ...S.input, fontFamily: 'inherit' }} rows={rows} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} />
+    return (
+      <div style={S.card}>
+        <div style={S.cardTitle}>{f.id ? 'Editar presupuesto de obra ' + f.numero : 'Nuevo presupuesto de obra'}</div>
+        <div style={S.formRow}>
+          <div><div style={S.metricLabel}>Cliente</div>{I('cliente', 'Nombre o empresa')}</div>
+          <div><div style={S.metricLabel}>Teléfono</div>{I('telefono', '11 5555 5555', { inputMode: 'tel' })}</div>
+          <div><div style={S.metricLabel}>E-mail</div>{I('email', 'opcional')}</div>
+          <div><div style={S.metricLabel}>Obra (ej: Cartel, Fachada)</div>{I('obra', 'Nombre de la obra')}</div>
+          <div><div style={S.metricLabel}>Fecha</div><input style={S.input} type="date" value={f.fecha} onChange={e => setF({ ...f, fecha: e.target.value })} /></div>
+          <div><div style={S.metricLabel}>Validez (días)</div>{I('validez', '7', { type: 'number' })}</div>
+        </div>
+        <div style={{ marginBottom: 12 }}><div style={S.metricLabel}>Descripción del trabajo (una línea por renglón)</div>{T('descripcion', 3)}</div>
+        <div style={S.formRow}>
+          <div><div style={S.metricLabel}>Dólar BNA</div>{I('dolar', '', { type: 'number' })}</div>
+          <div><div style={S.metricLabel}>Placas a proveer</div>{I('placas', '0', { type: 'number', inputMode: 'numeric' })}</div>
+          <div><div style={S.metricLabel}>USD/m² del material</div>{I('usd', '0', { type: 'number', inputMode: 'decimal' })}</div>
+          <div><div style={S.metricLabel}>m² de mano de obra</div>{I('m2', '0', { type: 'number', inputMode: 'decimal' })}</div>
+          <div><div style={S.metricLabel}>Mano de obra $/m²</div>{I('moM2', '0', { type: 'number', inputMode: 'numeric' })}</div>
+          <div><div style={S.metricLabel}>o Total fijo s/IVA ($)</div>{I('totalFijo', 'pisa el cálculo', { type: 'number', inputMode: 'numeric' })}</div>
+        </div>
+        <div style={S.formRow}>
+          <div><div style={S.metricLabel}>Plazo de ejecución</div>{I('plazo', 'ej: 5 días de taller + 3 de obra')}</div>
+          <div><div style={S.metricLabel}>Ubicación de la obra</div>{I('ubicacion', 'Dirección, barrio')}</div>
+        </div>
+        <div style={S.formRow}>
+          <div><div style={S.metricLabel}>Forma de pago (una por renglón)</div>{T('pago', 3)}</div>
+          <div><div style={S.metricLabel}>Notas (una por renglón)</div>{T('notas', 3)}</div>
+        </div>
+        <div style={{ marginBottom: 12 }}><div style={S.metricLabel}>Tramitación municipal</div>{I('tramitacion', '')}</div>
+        <div style={S.metrics}>
+          {c.discriminado && <div style={S.metric}><div style={S.metricLabel}>Material</div><div style={S.metricVal}>{fmt(c.material)}</div></div>}
+          {c.discriminado && <div style={S.metric}><div style={S.metricLabel}>Mano de obra</div><div style={S.metricVal}>{fmt(c.manoObra)}</div></div>}
+          <div style={S.metric}><div style={S.metricLabel}>Total s/IVA</div><div style={S.metricVal}>{fmt(c.neto)}</div></div>
+          <div style={{ ...S.metric, background: '#E6F1FB' }}><div style={S.metricLabel}>Total c/IVA</div><div style={S.metricVal}>{fmt(c.total)}</div></div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button style={S.btnPrimary} disabled={busy} onClick={() => guardar(f.estado)}>Guardar</button>
+          <button style={S.btn} onClick={async () => { const blob = await pdfObra(f); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Presupuesto ' + (f.numero || 'borrador') + '.pdf'; a.click() }}>Ver PDF</button>
+          <button style={S.btn} onClick={() => setF(null)}>Cancelar</button>
+        </div>
+      </div>
+    )
   }
   if (f) {
     const c = pptoCalc(f)
@@ -1512,7 +1637,7 @@ function TabPresupuestos() {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button style={S.btnPrimary} disabled={busy} onClick={() => guardar(f.estado)}>Guardar</button>
-          <button style={S.btn} onClick={async () => { const blob = await pdfPresupuesto(f); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Presupuesto ' + (f.numero || 'borrador') + '.pdf'; a.click() }}>Ver PDF</button>
+          <button style={S.btn} onClick={async () => { const blob = await pdfDe(f); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Presupuesto ' + (f.numero || 'borrador') + '.pdf'; a.click() }}>Ver PDF</button>
           <button style={S.btn} onClick={() => setF(null)}>Cancelar</button>
         </div>
       </div>
@@ -1527,7 +1652,8 @@ function TabPresupuestos() {
         <div style={S.metric}><div style={S.metricLabel}>Tasa de cierre</div><div style={S.metricVal}>{tasa === null ? '-' : tasa + '%'}</div></div>
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
-        {!SOLO_LECTURA && <button style={S.btnPrimary} onClick={() => setF(PPTO_VACIO())}>+ Nuevo presupuesto</button>}
+        {!SOLO_LECTURA && <button style={S.btnPrimary} onClick={() => setF(PPTO_VACIO())}>+ Presupuesto de placas</button>}
+        {!SOLO_LECTURA && <button style={S.btnPrimary} onClick={() => setF(OBRA_VACIA())}>+ Presupuesto de obra</button>}
         {['ABIERTOS', 'GANADO', 'PERDIDO', 'TODOS'].map(x => <button key={x} style={{ ...S.btnSm, ...(filtro === x ? { background: '#171D80', color: '#fff', borderColor: '#171D80' } : {}) }} onClick={() => setFiltro(x)}>{x === 'ABIERTOS' ? 'Abiertos' : x === 'GANADO' ? 'Ganados' : x === 'PERDIDO' ? 'Perdidos' : 'Todos'}</button>)}
       </div>
       {!vis.length && <div style={S.empty}>No hay presupuestos acá todavía.</div>}
@@ -1538,7 +1664,7 @@ function TabPresupuestos() {
           <div key={p.id} style={{ ...S.card, borderLeft: urg ? '4px solid ' + (dias >= 7 ? '#E24B4A' : '#EF9F27') : undefined }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
               <div><b>{p.cliente}</b> <span style={{ color: '#888', fontSize: 12 }}>· {p.numero} · {fmtF(p.fecha)}</span>
-                <div style={{ fontSize: 12, color: '#666', marginTop: 2 }}>{(p.items || []).map(i => i.placas + ' ' + i.nombre).join(' + ')}{p.telefono ? ' · ' + p.telefono : ''}</div></div>
+                <div style={{ fontSize: 12, color: '#666', marginTop: 2 }}>{esObra(p) ? 'OBRA · ' + (p.obra || p.ubicacion || '') + (parseFloat(p.m2) ? ' · ' + p.m2 + ' m²' : '') : (p.items || []).map(i => i.placas + ' ' + i.nombre).join(' + ')}{p.telefono ? ' · ' + p.telefono : ''}</div></div>
               <div style={{ textAlign: 'right' }}><b>{fmt(totalDe(p))}</b> <span style={{ fontSize: 11, color: '#888' }}>c/IVA</span>
                 <div><span style={{ background: bg, color: fg, padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500 }}>{est}</span>{est === 'ENVIADO' && <span style={{ fontSize: 11, color: urg ? '#A32D2D' : '#888', marginLeft: 6 }}>{dias === 0 ? 'hoy' : 'hace ' + dias + ' d'}{urg ? ' · llamar' : ''}</span>}</div></div>
             </div>

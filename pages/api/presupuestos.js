@@ -6,8 +6,9 @@ export default async function handler(req, res) {
   if (req.method === 'POST') {
     const lista = await getData('presupuestos')
     const b = req.body || {}
-    const nums = lista.map(p => parseInt(String(p.numero).replace(/\D/g, ''), 10)).filter(n => !isNaN(n))
-    const numero = b.numero || 'PP-' + String((nums.length ? Math.max(...nums) : 0) + 1).padStart(4, '0')
+    const pre = b.tipo === 'OBRA' ? 'PO-' : 'PP-'
+    const nums = lista.filter(p => String(p.numero).startsWith(pre)).map(p => parseInt(String(p.numero).replace(/\D/g, ''), 10)).filter(n => !isNaN(n))
+    const numero = b.numero || pre + String((nums.length ? Math.max(...nums) : 0) + 1).padStart(4, '0')
     const nuevo = { ...b, id: b.id || Date.now().toString(), numero }
     lista.push(nuevo)
     await setData('presupuestos', lista)
