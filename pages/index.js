@@ -286,7 +286,7 @@ function TabDashboard({ ventas, cobros, irA }) {
       )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 14 }}>
         <div style={card}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><div style={S.cardTitle}>Placas vendidas por color · {perTxt}</div><select style={{ ...S.input, width: 'auto', padding: '3px 8px', fontSize: 12 }} value={per} onChange={e => setPer(e.target.value)}><option value="mes">Este mes</option><option value="trim">Este trimestre</option><option value="q1">1er trimestre (ene-mar)</option><option value="q2">2do trimestre (abr-jun)</option><option value="q3">3er trimestre (jul-sep)</option><option value="q4">4to trimestre (oct-dic)</option><option value="anio">Todo el año</option></select></div><BarrasH datos={datosVend} /></div>
-        <div style={card}><div style={S.cardTitle}>Stock por color (en depósito)</div><BarrasH datos={datosStock} /><div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid #eee', display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 14 }}><span>TOTAL</span><span>{stockTotal} placas</span></div></div>
+        <div style={card}><div style={S.cardTitle}>Stock por color (en depósito)</div><BarrasH datos={datosStock} /><div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid #eee', display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 14 }}><span>TOTAL</span><span>{stockTotal} placas</span></div><div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#854F0B', marginTop: 4 }}><span>Vendidas sin despachar</span><span>− {stockTotal - stockRows.reduce((a, r) => a + r.disp, 0)} placas</span></div><div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 14, color: '#1E6B1E', marginTop: 4 }}><span>DISPONIBLE PARA VENDER</span><span>{stockRows.reduce((a, r) => a + r.disp, 0)} placas</span></div></div>
         <div style={card}>
           <div style={S.cardTitle}>Top clientes del mes (s/IVA)</div>
           <BarrasH datos={topCli.map(([label, v]) => ({ label, valor: Math.round(v), color: '#185FA5' }))} formato={fmt} />
@@ -686,7 +686,7 @@ function TabStock({ ventas }) {
     <div style={{ background: '#fff', border: '1px solid #eee', borderRadius: 10, padding: 16, marginBottom: 14 }}>
       <div style={S.cardTitle}>Stock por color (en depósito)</div>
       <BarrasH datos={barras} />
-      <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid #eee', display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 14 }}><span>TOTAL</span><span>{totalBarras} placas</span></div>
+      <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid #eee', display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 14 }}><span>TOTAL</span><span>{totalBarras} placas</span></div><div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#854F0B', marginTop: 4 }}><span>Vendidas sin despachar</span><span>− {COMBOS.reduce((a, c) => a + (pend[c[0]] || 0), 0)} placas</span></div><div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 14, color: '#1E6B1E', marginTop: 4 }}><span>DISPONIBLE PARA VENDER</span><span>{COMBOS.reduce((a, c) => a + (c[2] - (eg[c[0]] || 0) - (pend[c[0]] || 0)), 0)} placas</span></div>
     </div>
     <div style={S.tableWrap}>
       <table style={S.table}>
