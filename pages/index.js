@@ -36,8 +36,8 @@ const ingDe = cod => INGRESOS.filter(i => i.combo === cod).reduce((a, i) => a + 
 const ingDespues = (cod, fecha) => INGRESOS.filter(i => i.combo === cod && i.fecha > fecha).reduce((a, i) => a + i.cant, 0)
 const COMBOS = COMBOS_BASE.map(c => [c[0], c[1], c[2] + ingDe(c[0])])
 const COLORES = ["Blanco","Naranja","Madera Clara","Azul","Verde","Amarillo","Oak","Bronze","Silver","Grafito","Negro","Brush","Silver Mate","Oro","Rojo","Mirror"]
-const TABS = ["Ventas","+ Nueva","Cobros","Stock","Despacho","Clientes","Socios","Estadísticas","Importar","Dashboard","Obras"]
-const ORDEN_TABS = [9,0,1,10,2,3,4,5,6,7,8]
+const TABS = ["Ventas","+ Nueva","Cobros","Stock","Despacho","Clientes","Socios","Estadísticas","Importar","Dashboard","Obras","Presupuestos"]
+const ORDEN_TABS = [9,0,1,11,10,2,3,4,5,6,7,8]
 
 const fmt = n => '$' + Math.round(n || 0).toLocaleString('es-AR')
 const hoy = () => new Date().toISOString().split('T')[0]
@@ -183,6 +183,7 @@ export default function App() {
         ))}
       </div>
       <div style={S.content}>
+        {tab === 11 && <TabPresupuestos />}
         {tab === 10 && <TabObras ventas={ventas} cobros={cobros} onUpdate={updateVenta} />}
         {tab === 9 && <TabDashboard ventas={ventas} cobros={cobros} irA={setTab} />}
         {tab === 0 && <TabVentas ventas={ventas} cobros={cobros} onDelete={deleteVenta} onUpdate={updateVenta} />}
@@ -1107,6 +1108,70 @@ function TabObrasLista({ ventas, cobros, onUpdate }) {
 }
 
 function TabClientes({ ventas, cobros }) {
+  const [vista, setVista] = useState('RANKING')
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        {[['RANKING', 'Ranking y reactivación'], ['SALDOS', 'Saldos']].map(([k, t]) => <button key={k} style={{ ...S.btnSm, ...(vista === k ? { background: '#171D80', color: '#fff', borderColor: '#171D80' } : {}) }} onClick={() => setVista(k)}>{t}</button>)}
+      </div>
+      {vista === 'RANKING' ? <RankingClientes ventas={ventas} /> : <ClientesSaldos ventas={ventas} cobros={cobros} />}
+    </div>
+  )
+}
+function RankingClientes({ ventas }) {
+  const [solo, setSolo] = useState('TODOS')
+  const [mas, setMas] = useState(false)
+  const mapa = {}
+  ventas.forEach(v => {
+    const k = (v.cliente || '').trim(); if (!k || !v.fecha) return
+    const m = mapa[k] || (mapa[k] = { n: 0, siva: 0, ult: '' })
+    m.n++; m.siva += sivaDe(v); if (v.fecha > m.ult) m.ult = v.fecha
+  })
+  const filas = Object.entries(mapa).map(([c, m]) => ({ c, ...m, dias: diasDesde(m.ult), ticket: m.siva / m.n }))
+    .map(r => ({ ...r, est: r.dias <= 60 ? 'ACTIVO' : r.dias <= 180 ? 'REACTIVAR' : 'DORMIDO' }))
+    .sort((a, b) => b.siva - a.siva)
+  const total = filas.reduce((s, r) => s + r.siva, 0)
+  const cnt = e => filas.filter(r => r.est === e).length
+  const vis = filas.filter(r => solo === 'TODOS' || r.est === solo)
+  const lista = mas ? vis : vis.slice(0, 25)
+  let acum = 0; const top = filas.filter(r => { acum += r.siva; return acum - r.siva < total * 0.8 }).length
+  const bdg = { ACTIVO: S.badgeOk, REACTIVAR: S.badgeWarn, DORMIDO: S.badgeDanger }
+  return (
+    <div>
+      <div style={S.metrics}>
+        <div style={S.metric}><div style={S.metricLabel}>Clientes</div><div style={S.metricVal}>{filas.length}</div></div>
+        <div style={S.metric}><div style={S.metricLabel}>Activos (60 d)</div><div style={{ ...S.metricVal, color: '#3B6D11' }}>{cnt('ACTIVO')}</div></div>
+        <div style={{ ...S.metric, background: '#FAEEDA' }}><div style={S.metricLabel}>Para reactivar</div><div style={S.metricVal}>{cnt('REACTIVAR')}</div><div style={{ fontSize: 11, color: '#888' }}>60 a 180 días</div></div>
+        <div style={S.metric}><div style={S.metricLabel}>Dormidos</div><div style={S.metricVal}>{cnt('DORMIDO')}</div><div style={{ fontSize: 11, color: '#888' }}>+180 días</div></div>
+        <div style={S.metric}><div style={S.metricLabel}>80% de la facturación</div><div style={S.metricVal}>{top}</div><div style={{ fontSize: 11, color: '#888' }}>clientes</div></div>
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        {['TODOS', 'ACTIVO', 'REACTIVAR', 'DORMIDO'].map(x => <button key={x} style={{ ...S.btnSm, ...(solo === x ? { background: '#171D80', color: '#fff', borderColor: '#171D80' } : {}) }} onClick={() => setSolo(x)}>{x === 'TODOS' ? 'Todos' : x === 'ACTIVO' ? 'Activos' : x === 'REACTIVAR' ? 'Reactivar' : 'Dormidos'}</button>)}
+      </div>
+      <div style={S.tableWrap}>
+        <table style={S.table}>
+          <thead><tr>{['#', 'CLIENTE', 'COMPRAS', 'S/IVA TOTAL', 'TICKET PROM.', 'ÚLTIMA COMPRA', 'ESTADO'].map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <tbody>
+            {!lista.length && <tr><td colSpan={7} style={S.empty}>Sin clientes.</td></tr>}
+            {lista.map((r, i) => (
+              <tr key={r.c} style={i % 2 ? { background: '#fafafa' } : {}}>
+                <td style={S.td}>{filas.indexOf(r) + 1}</td>
+                <td style={{ ...S.td, fontWeight: 600 }}>{r.c}</td>
+                <td style={{ ...S.td, textAlign: 'right' }}>{r.n}</td>
+                <td style={{ ...S.td, textAlign: 'right' }}>{fmt(r.siva)}</td>
+                <td style={{ ...S.td, textAlign: 'right' }}>{fmt(r.ticket)}</td>
+                <td style={S.td}>{fmtF(r.ult)} <span style={{ color: '#888', fontSize: 11 }}>({r.dias} d)</span></td>
+                <td style={S.td}><span style={bdg[r.est]}>{r.est === 'ACTIVO' ? 'Activo' : r.est === 'REACTIVAR' ? 'Reactivar' : 'Dormido'}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {vis.length > 25 && <div style={{ textAlign: 'center', marginTop: 10 }}><button style={S.btn} onClick={() => setMas(!mas)}>{mas ? 'Ver menos' : 'Ver los ' + vis.length}</button></div>}
+    </div>
+  )
+}
+function ClientesSaldos({ ventas, cobros }) {
   const mapa = {}
   ventas.forEach(v => { if (!mapa[v.cliente]) mapa[v.cliente] = { civa: 0, siva: 0, cob: 0 }; mapa[v.cliente].civa += civaDe(v); mapa[v.cliente].siva += sivaDe(v) })
   cobros.forEach(c => { if (c.cliente && mapa[c.cliente]) mapa[c.cliente].cob += parseFloat(c.monto) || 0 })
@@ -1227,6 +1292,272 @@ function EBadge({ e }) {
   const map = { 'C DEPOSITO': NARANJA, 'C DEPOSITO+ENTREGADO': NARANJA, 'C DEPOSITO+PRE ENTREGA': NARANJA, 'PENDIENTE': ROJO, 'COBRADO': AMARILLO, 'ENTREGADO': AMARILLO, 'PRE ENTREGA': AMARILLO, 'COBRADO+PRE ENTREGA': AMARILLO, 'COBRADO+ENTREGADO': VERDE }
   const [bg, color] = map[e] || ['#eee','#333']
   return <span style={{ background: bg, color, padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500 }}>{e}</span>
+}
+
+// ===================== PRESUPUESTOS (armado, PDF y seguimiento) =====================
+const CARTA = [
+  ['Silver Brushed', '1008030', '#b7babd'], ['Bright Silver', '1008002', '#c9ccd0'], ['Grafito', '1006001', '#4a4d52'], ['Bronce', '1006017', '#7a5a45'], ['Dorado', '1008006', '#c6a55a'],
+  ['Símil Espejo', '1008033', '#dfe3e6'], ['Blanco', '1006015', '#f4f4f2'], ['Negro', '1008014', '#15161a'], ['Símil Madera Camelia', '1001235', '#c79a6a'], ['Símil Madera Oak', '1006042', '#a9773f'],
+  ['Azul', '1008009', '#1f3d8a'], ['Rojo', '1008007', '#c4161c'], ['Naranja', '1008024', '#f07d14'], ['Amarillo', '1008011', '#f2c300'], ['Verde', '1008008', '#2f8f3e'],
+]
+const HEX_COD = { ...Object.fromEntries(CARTA.map(c => [c[1], c[2]])), '201235': '#c79a6a', '1008001': '#d0d3d6' }
+const hexDe = cod => String(cod || '').split(/[-+]/).map(p => HEX_COD[p.trim()] || '#cfd2d6')
+const rgbDe = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
+const PPTO_TC = 1655
+const PPTO_PAGO = 'Contado · Transferencia · Echeq al día'
+const pptoCalc = p => {
+  const dolar = parseFloat(p.dolar) || 0
+  const items = (p.items || []).map(it => {
+    const placas = parseFloat(it.placas) || 0, usd = parseFloat(it.usd) || 0
+    const m2 = placas * (String(it.codigo) === '1008033' ? 6.1 : 7.5)
+    return { ...it, placas, usd, m2, pm2: usd * dolar, importe: m2 * usd * dolar }
+  })
+  const sub = items.reduce((s, i) => s + i.importe, 0)
+  const desc = sub * (parseFloat(p.descPct) || 0) / 100
+  const neto = sub - desc, iva = neto * .21
+  return { items, sub, desc, neto, iva, total: neto + iva }
+}
+const validoHasta = p => { const d = new Date((p.fecha || hoy()) + 'T12:00:00'); d.setDate(d.getDate() + (parseInt(p.validez) || 1)); return d.toISOString().slice(0, 10) }
+const diasDesde = f => f ? Math.floor((Date.now() - new Date(f + 'T12:00:00').getTime()) / 864e5) : 0
+
+async function pdfPresupuesto(p) {
+  const { jsPDF } = await import('jspdf')
+  const d = new jsPDF({ unit: 'pt', format: 'a4' })
+  const W = 595, H = 842, L = 40, R = W - 40
+  const c = pptoCalc(p)
+  const n0 = x => '$ ' + Math.round(x || 0).toLocaleString('es-AR')
+  const n1 = x => (x || 0).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  const col = (h) => { const [r, g, b] = rgbDe(h); return [r, g, b] }
+  let logo = null
+  try { const b = await fetch('/logo-blanco.png').then(r => r.blob()); logo = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(b) }) } catch {}
+  // encabezado
+  d.setFillColor(23, 29, 128); d.rect(0, 0, W, 78, 'F')
+  if (logo) d.addImage(logo, 'PNG', L, 16, 72, 42)
+  d.setTextColor(255); d.setFont('helvetica', 'bold'); d.setFontSize(8); d.text('PRESUPUESTO DE MATERIAL', R, 30, { align: 'right', charSpace: 1 })
+  d.setFontSize(22); d.text('N.º ' + p.numero, R, 56, { align: 'right' })
+  d.setFillColor(209, 0, 21); d.rect(0, 78, W, 3, 'F')
+  // datos
+  let y = 98
+  d.setFillColor(244, 245, 247); d.rect(L, y, R - L, 58, 'F')
+  const lab = (x, t, v, v2) => { d.setFont('helvetica', 'bold'); d.setFontSize(6.5); d.setTextColor(150); d.text(t, x, y + 16, { charSpace: 0.8 }); d.setFont('helvetica', 'bold'); d.setFontSize(10); d.setTextColor(17); d.text(d.splitTextToSize(v || '-', 160)[0], x, y + 31); if (v2) { d.setFont('helvetica', 'normal'); d.setFontSize(8.5); d.setTextColor(90); d.text(v2, x, y + 44) } }
+  lab(L + 14, 'CLIENTE', p.cliente, p.telefono ? 'Tel. ' + p.telefono : '')
+  lab(L + 200, 'FECHA', fmtF(p.fecha || hoy()))
+  lab(L + 290, 'VÁLIDO HASTA', fmtF(validoHasta(p)))
+  lab(L + 390, 'RETIRO', 'Depósito San Andrés')
+  y += 58 + 26
+  // tabla
+  const cols = { prod: L, cod: L + 232, pl: L + 322, m2: L + 362, pm2: L + 442, imp: R }
+  d.setFont('helvetica', 'bold'); d.setFontSize(6.6); d.setTextColor(150)
+  d.text('PRODUCTO', cols.prod, y, { charSpace: 0.7 }); d.text('CÓDIGO', cols.cod, y, { charSpace: 0.7 })
+  d.text('PLACAS', cols.pl, y, { align: 'right', charSpace: 0.7 }); d.text('M²', cols.m2, y, { align: 'right', charSpace: 0.7 })
+  d.text('PRECIO / M²', cols.pm2, y, { align: 'right', charSpace: 0.7 }); d.text('IMPORTE', cols.imp, y, { align: 'right', charSpace: 0.7 })
+  y += 7; d.setDrawColor(17); d.setLineWidth(0.6); d.line(L, y, R, y)
+  c.items.forEach(it => {
+    if (y > 560) { d.addPage(); y = 50 }
+    y += 9
+    const hs = hexDe(it.codigo)
+    if (hs.length > 1) { d.setFillColor(...col(hs[0])); d.rect(L, y, 15, 30, 'F'); d.setFillColor(...col(hs[1])); d.rect(L + 15, y, 15, 30, 'F') }
+    else { d.setFillColor(...col(hs[0])); d.rect(L, y, 30, 30, 'F') }
+    d.setDrawColor(227, 229, 233); d.setLineWidth(0.5); d.rect(L, y, 30, 30, 'S')
+    d.setFont('helvetica', 'bold'); d.setFontSize(9.5); d.setTextColor(17)
+    d.text(d.splitTextToSize('Aluminio compuesto ' + (it.nombre || ''), 185)[0], L + 40, y + 12)
+    d.setFont('helvetica', 'normal'); d.setFontSize(7.6); d.setTextColor(107, 114, 128)
+    d.text('4 mm · lámina de aluminio 0,4 mm · pintura PVDF', L + 40, y + 25)
+    d.setFontSize(9); d.setTextColor(17)
+    d.text(String(it.codigo || ''), cols.cod, y + 19)
+    d.text(String(it.placas), cols.pl, y + 19, { align: 'right' }); d.text(n1(it.m2), cols.m2, y + 19, { align: 'right' })
+    d.text(n0(it.pm2), cols.pm2, y + 19, { align: 'right' })
+    d.setFont('helvetica', 'bold'); d.text(n0(it.importe), cols.imp, y + 19, { align: 'right' })
+    y += 38; d.setDrawColor(227, 229, 233); d.line(L, y, R, y)
+  })
+  const espejo = c.items.some(i => String(i.codigo) === '1008033')
+  d.setFont('helvetica', 'normal'); d.setFontSize(7.5); d.setTextColor(150)
+  d.text('Placas de 1500 × 5000 mm (7,5 m² c/u)' + (espejo ? ' · Símil Espejo 1220 × 5000 mm (6,1 m² c/u)' : '') + ' · ', L, y + 14)
+  const w0 = d.getTextWidth('Placas de 1500 × 5000 mm (7,5 m² c/u)' + (espejo ? ' · Símil Espejo 1220 × 5000 mm (6,1 m² c/u)' : '') + ' · ')
+  d.setFont('helvetica', 'bold'); d.text('Valores en pesos al dólar de referencia ' + n0(parseFloat(p.dolar)) + ' (BNA).', L + w0, y + 14)
+  // resumen
+  y += 40
+  const xL = R - 210, yRes0 = y
+  const fila = (t, v, rojo) => { d.setFont('helvetica', 'normal'); d.setFontSize(9.5); d.setTextColor(rojo ? 209 : 107, rojo ? 0 : 114, rojo ? 21 : 128); d.text(t, xL, y); d.setTextColor(rojo ? 209 : 17, rojo ? 0 : 17, rojo ? 21 : 17); d.text(v, R, y, { align: 'right' }); y += 6; d.setDrawColor(227, 229, 233); d.line(xL, y, R, y); y += 14 }
+  if (c.desc > 0) { fila('Subtotal', n0(c.sub)); fila('Descuento comercial (' + (parseFloat(p.descPct) || 0) + '%)', '- ' + n0(c.desc), true); fila('Subtotal con descuento', n0(c.neto)) }
+  else fila('Subtotal', n0(c.sub))
+  fila('IVA (21%)', n0(c.iva))
+  y += 4; d.setDrawColor(209, 0, 21); d.setLineWidth(1.2); d.line(xL, y - 8, xL + 30, y - 8)
+  d.setFont('helvetica', 'bold'); d.setFontSize(8.5); d.setTextColor(23, 29, 128); d.text('TOTAL', xL, y + 8, { charSpace: 0.8 })
+  d.setFontSize(17); d.setTextColor(17); d.text(n0(c.total), R, y + 10, { align: 'right' })
+  // condiciones (a la izquierda)
+  let yc = yRes0 - 10
+  d.setFont('helvetica', 'bold'); d.setFontSize(7.5); d.setTextColor(23, 29, 128); d.text('CONDICIONES', L, yc, { charSpace: 0.8 }); yc += 16
+  const entrega = p.corte ? 'Mínimo 7 días (con corte y routeado)' : (p.entrega || 'Inmediata')
+  ;[['Entrega', entrega], ['Forma de pago', p.pago || PPTO_PAGO], ['Garantía', '10 años de color y brillo']].forEach(([a, b]) => {
+    d.setFont('helvetica', 'bold'); d.setFontSize(8.5); d.setTextColor(17); d.text(a, L, yc)
+    d.setFont('helvetica', 'normal'); d.setTextColor(107, 114, 128); d.text(d.splitTextToSize(b, 150), L + 88, yc); yc += 14
+  })
+  y = Math.max(y + 30, yc + 6)
+  // complementos
+  d.setFillColor(244, 245, 247); d.setDrawColor(227, 229, 233); d.setLineWidth(0.5); d.rect(L, y, R - L, 58, 'FD')
+  d.setFont('helvetica', 'bold'); d.setFontSize(7); d.setTextColor(209, 0, 21); d.text('COMPLEMENTÁ TU COMPRA', L + 16, y + 18, { charSpace: 0.8 })
+  d.setFontSize(10); d.setTextColor(17); d.text('Sellador de silicona 600 ml y pistola aplicadora', L + 16, y + 35)
+  d.setFont('helvetica', 'normal'); d.setFontSize(8); d.setTextColor(107, 114, 128); d.text('Neutro (negro, gris, grafito, blanco) y estructural para fachadas y ACM.', L + 16, y + 48)
+  d.setFont('helvetica', 'bold'); d.setFontSize(8.5); d.setTextColor(23, 29, 128); d.text('Consultá precio para tu obra', R - 16, y + 35, { align: 'right' })
+  y += 58
+  if (p.obs) { d.setFont('helvetica', 'normal'); d.setFontSize(8.5); d.setTextColor(60); d.text(d.splitTextToSize(p.obs, R - L), L, y + 18); y += 18 + 11 * d.splitTextToSize(p.obs, R - L).length }
+  // carta de colores (al pie)
+  const cols5 = 5, gap = 8, tw = (R - L - gap * (cols5 - 1)) / cols5, th = 22, rowH = th + 30
+  const yCarta = H - 46 - 16 - (3 * rowH - 10) - 10
+  if (y + 10 > yCarta) { d.addPage() }
+  const y0 = yCarta + 10
+  d.setFont('helvetica', 'bold'); d.setFontSize(6.8); d.setTextColor(154, 160, 170); d.text('COLORES EN STOCK · ENTREGA INMEDIATA', L, yCarta, { charSpace: 0.9 })
+  CARTA.forEach(([nom, cod, hx], k) => {
+    const r = Math.floor(k / cols5), cc = k % cols5, x = L + cc * (tw + gap), yy = y0 + r * rowH
+    d.setFillColor(...col(hx)); d.rect(x, yy, tw, th, 'F'); d.setDrawColor(227, 229, 233); d.rect(x, yy, tw, th, 'S')
+    d.setFont('helvetica', 'bold'); d.setFontSize(7.2); d.setTextColor(17); d.text(nom, x, yy + th + 10)
+    d.setFont('helvetica', 'normal'); d.setFontSize(6.8); d.setTextColor(154, 160, 170); d.text(cod, x, yy + th + 19)
+  })
+  // pie
+  const yf = H - 46
+  d.setDrawColor(227, 229, 233); d.setLineWidth(0.8); d.line(L, yf, R, yf)
+  d.setFont('helvetica', 'normal'); d.setFontSize(7.5); d.setTextColor(107, 114, 128)
+  d.text('Alucoworld · Guevara 1181, CABA · Depósito: Santa Rosalía 1316, San Andrés', L, yf + 14)
+  d.text('+54 9 11 4949-7885  ·  info@alucoworld.com.ar  ·  www.alucoworld.com.ar  ·  @alucoworld', L, yf + 26)
+  d.setFontSize(7); d.setTextColor(154, 160, 170)
+  d.text('Presupuesto expresado en pesos argentinos.', R, yf + 14, { align: 'right' }); d.text('Valor dólar a fecha de acreditación en cuenta.', R, yf + 26, { align: 'right' })
+  return d.output('blob')
+}
+
+const PPTO_VACIO = () => ({ cliente: '', telefono: '', fecha: hoy(), validez: 1, dolar: PPTO_TC, entrega: 'Inmediata', corte: false, pago: PPTO_PAGO, descPct: '', obs: '', items: [{ codigo: '1008002', nombre: 'Bright Silver', placas: '', usd: '' }] })
+const ESTADO_PPTO = { BORRADOR: ['#eee', '#555'], ENVIADO: ['#E6F1FB', '#0C447C'], GANADO: ['#EAF3DE', '#27500A'], PERDIDO: ['#FCEBEB', '#791F1F'] }
+
+function TabPresupuestos() {
+  const [lista, setLista] = useState([])
+  const [f, setF] = useState(null)        // formulario abierto (nuevo o edicion)
+  const [filtro, setFiltro] = useState('ABIERTOS')
+  const [busy, setBusy] = useState(false)
+  const cargar = useCallback(async () => { try { setLista(await fetch('/api/presupuestos', { cache: 'no-store' }).then(r => r.json())) } catch {} }, [])
+  useEffect(() => { cargar() }, [cargar])
+  const put = async (id, body) => { if (bloqueado()) return; await fetch('/api/presupuestos?id=' + id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); cargar() }
+  const guardar = async (estado) => {
+    if (bloqueado()) return
+    if (!f.cliente.trim()) return alert('Falta el nombre del cliente.')
+    if (!f.items.length || f.items.some(i => !(parseFloat(i.placas) > 0) || !(parseFloat(i.usd) > 0))) return alert('Completá placas y USD/m² en cada renglón.')
+    setBusy(true)
+    const body = { ...f, estado: estado || f.estado || 'BORRADOR' }
+    if (f.id) await fetch('/api/presupuestos?id=' + f.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    else await fetch('/api/presupuestos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    setBusy(false); setF(null); cargar()
+  }
+  const compartir = async (p) => {
+    const blob = await pdfPresupuesto(p)
+    const file = new File([blob], 'Presupuesto - ' + p.numero + ' - ' + p.cliente.replace(/[^\w ]/g, '') + '.pdf', { type: 'application/pdf' })
+    if (p.estado === 'BORRADOR' || !p.estado) put(p.id, { estado: 'ENVIADO', fechaEnvio: hoy() })
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Presupuesto ' + p.numero }); return } } catch { return }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click()
+  }
+  const whatsapp = p => {
+    const tel = String(p.telefono || '').replace(/\D/g, '')
+    const txt = `Hola ${p.cliente.split(' ')[0]}! Te paso el presupuesto ${p.numero} que armamos para tu obra. Cualquier duda lo vemos por acá. ¿Lo ves y avanzamos? 🙌\nMarcos, Alucoworld`
+    window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(txt), '_blank')
+  }
+  const seg = p => { const base = p.fechaEnvio || p.fecha; return diasDesde(base) }
+  const totalDe = p => pptoCalc(p).total
+  const abiertos = lista.filter(p => p.estado === 'ENVIADO')
+  const ganados = lista.filter(p => p.estado === 'GANADO'), perdidos = lista.filter(p => p.estado === 'PERDIDO')
+  const llamar = abiertos.filter(p => seg(p) >= 2)
+  const tasa = ganados.length + perdidos.length ? Math.round(100 * ganados.length / (ganados.length + perdidos.length)) : null
+  const vis = lista.filter(p => filtro === 'TODOS' ? true : filtro === 'ABIERTOS' ? (p.estado === 'ENVIADO' || p.estado === 'BORRADOR' || !p.estado) : p.estado === filtro)
+    .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || String(b.numero).localeCompare(String(a.numero)))
+  const setItem = (i, k, v) => setF(x => ({ ...x, items: x.items.map((it, j) => j === i ? { ...it, [k]: v } : it) }))
+  const elegir = (i, cod) => {
+    const cc = CARTA.find(c => c[1] === cod); const cb = COMBOS.find(c => c[0] === cod)
+    setF(x => ({ ...x, items: x.items.map((it, j) => j === i ? { ...it, codigo: cod, nombre: cc ? cc[0] : cb ? cb[1].replace('ACM ', '') : cod } : it) }))
+  }
+  if (f) {
+    const c = pptoCalc(f)
+    return (
+      <div style={S.card}>
+        <div style={S.cardTitle}>{f.id ? 'Editar presupuesto ' + f.numero : 'Nuevo presupuesto de placas'}</div>
+        <div style={S.formRow}>
+          <div><div style={S.metricLabel}>Cliente</div><input style={S.input} value={f.cliente} onChange={e => setF({ ...f, cliente: e.target.value })} placeholder="Nombre o empresa" /></div>
+          <div><div style={S.metricLabel}>Teléfono (opcional)</div><input style={S.input} value={f.telefono} onChange={e => setF({ ...f, telefono: e.target.value })} placeholder="11 5555 5555" inputMode="tel" /></div>
+          <div><div style={S.metricLabel}>Dólar BNA</div><input style={S.input} type="number" value={f.dolar} onChange={e => setF({ ...f, dolar: e.target.value })} /></div>
+          <div><div style={S.metricLabel}>Fecha</div><input style={S.input} type="date" value={f.fecha} onChange={e => setF({ ...f, fecha: e.target.value })} /></div>
+          <div><div style={S.metricLabel}>Validez (días)</div><input style={S.input} type="number" value={f.validez} onChange={e => setF({ ...f, validez: e.target.value })} /></div>
+        </div>
+        {f.items.map((it, i) => (
+          <div key={i} style={{ ...S.formRow, alignItems: 'end', background: '#fafafa', border: '0.5px solid #eee', borderRadius: 8, padding: 8 }}>
+            <div style={{ gridColumn: 'span 2' }}><div style={S.metricLabel}>Color / combinación</div>
+              <select style={S.input} value={it.codigo} onChange={e => elegir(i, e.target.value)}>
+                <optgroup label="Carta 2026">{CARTA.map(c => <option key={c[1]} value={c[1]}>{c[0]} · {c[1]}</option>)}</optgroup>
+                <optgroup label="Doble faz (combinadas)">{COMBOS.map(c => <option key={c[0]} value={c[0]}>{c[1]} · {c[0]}</option>)}</optgroup>
+              </select></div>
+            <div><div style={S.metricLabel}>Placas</div><input style={S.input} type="number" inputMode="numeric" value={it.placas} onChange={e => setItem(i, 'placas', e.target.value)} /></div>
+            <div><div style={S.metricLabel}>USD / m²</div><input style={S.input} type="number" inputMode="decimal" value={it.usd} onChange={e => setItem(i, 'usd', e.target.value)} /></div>
+            <div style={{ fontSize: 12, color: '#555' }}>{fmt(c.items[i]?.importe)}<br /><button style={S.btnDanger} onClick={() => setF({ ...f, items: f.items.filter((_, j) => j !== i) })}>Quitar</button></div>
+          </div>
+        ))}
+        <button style={S.btnSm} onClick={() => setF({ ...f, items: [...f.items, { codigo: '1008002', nombre: 'Bright Silver', placas: '', usd: f.items[f.items.length - 1]?.usd || '' }] })}>+ Agregar color</button>
+        <div style={S.sep} />
+        <div style={S.formRow}>
+          <div><div style={S.metricLabel}>Descuento comercial %</div><input style={S.input} type="number" value={f.descPct} onChange={e => setF({ ...f, descPct: e.target.value })} placeholder="0" /></div>
+          <div><div style={S.metricLabel}>Forma de pago</div><input style={S.input} value={f.pago} onChange={e => setF({ ...f, pago: e.target.value })} /></div>
+          <div><div style={S.metricLabel}>Entrega</div><input style={S.input} value={f.corte ? 'Mínimo 7 días' : f.entrega} disabled={f.corte} onChange={e => setF({ ...f, entrega: e.target.value })} /></div>
+          <label style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, paddingTop: 16 }}><input type="checkbox" checked={!!f.corte} onChange={e => setF({ ...f, corte: e.target.checked })} /> Lleva corte y routeado</label>
+        </div>
+        <div style={{ marginBottom: 12 }}><div style={S.metricLabel}>Observaciones (salen en el PDF)</div><input style={S.input} value={f.obs} onChange={e => setF({ ...f, obs: e.target.value })} /></div>
+        <div style={{ ...S.metrics }}>
+          <div style={S.metric}><div style={S.metricLabel}>Subtotal</div><div style={S.metricVal}>{fmt(c.sub)}</div></div>
+          {c.desc > 0 && <div style={S.metric}><div style={S.metricLabel}>Descuento</div><div style={{ ...S.metricVal, color: '#A32D2D' }}>-{fmt(c.desc)}</div></div>}
+          <div style={S.metric}><div style={S.metricLabel}>IVA 21%</div><div style={S.metricVal}>{fmt(c.iva)}</div></div>
+          <div style={{ ...S.metric, background: '#E6F1FB' }}><div style={S.metricLabel}>TOTAL</div><div style={S.metricVal}>{fmt(c.total)}</div></div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button style={S.btnPrimary} disabled={busy} onClick={() => guardar(f.estado)}>Guardar</button>
+          <button style={S.btn} onClick={async () => { const blob = await pdfPresupuesto(f); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Presupuesto ' + (f.numero || 'borrador') + '.pdf'; a.click() }}>Ver PDF</button>
+          <button style={S.btn} onClick={() => setF(null)}>Cancelar</button>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div>
+      <div style={S.metrics}>
+        <div style={S.metric}><div style={S.metricLabel}>Abiertos</div><div style={S.metricVal}>{abiertos.length}</div><div style={{ fontSize: 11, color: '#888' }}>{fmt(abiertos.reduce((s, p) => s + totalDe(p), 0))}</div></div>
+        <div style={{ ...S.metric, background: llamar.length ? '#FAEEDA' : '#f5f5f5' }}><div style={S.metricLabel}>Para llamar hoy</div><div style={S.metricVal}>{llamar.length}</div><div style={{ fontSize: 11, color: '#888' }}>2+ días sin respuesta</div></div>
+        <div style={S.metric}><div style={S.metricLabel}>Ganados</div><div style={{ ...S.metricVal, color: '#3B6D11' }}>{ganados.length}</div><div style={{ fontSize: 11, color: '#888' }}>{fmt(ganados.reduce((s, p) => s + totalDe(p), 0))}</div></div>
+        <div style={S.metric}><div style={S.metricLabel}>Tasa de cierre</div><div style={S.metricVal}>{tasa === null ? '-' : tasa + '%'}</div></div>
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
+        {!SOLO_LECTURA && <button style={S.btnPrimary} onClick={() => setF(PPTO_VACIO())}>+ Nuevo presupuesto</button>}
+        {['ABIERTOS', 'GANADO', 'PERDIDO', 'TODOS'].map(x => <button key={x} style={{ ...S.btnSm, ...(filtro === x ? { background: '#171D80', color: '#fff', borderColor: '#171D80' } : {}) }} onClick={() => setFiltro(x)}>{x === 'ABIERTOS' ? 'Abiertos' : x === 'GANADO' ? 'Ganados' : x === 'PERDIDO' ? 'Perdidos' : 'Todos'}</button>)}
+      </div>
+      {!vis.length && <div style={S.empty}>No hay presupuestos acá todavía.</div>}
+      {vis.map(p => {
+        const dias = seg(p), est = p.estado || 'BORRADOR', [bg, fg] = ESTADO_PPTO[est] || ESTADO_PPTO.BORRADOR
+        const urg = est === 'ENVIADO' && dias >= 2
+        return (
+          <div key={p.id} style={{ ...S.card, borderLeft: urg ? '4px solid ' + (dias >= 7 ? '#E24B4A' : '#EF9F27') : undefined }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <div><b>{p.cliente}</b> <span style={{ color: '#888', fontSize: 12 }}>· {p.numero} · {fmtF(p.fecha)}</span>
+                <div style={{ fontSize: 12, color: '#666', marginTop: 2 }}>{(p.items || []).map(i => i.placas + ' ' + i.nombre).join(' + ')}{p.telefono ? ' · ' + p.telefono : ''}</div></div>
+              <div style={{ textAlign: 'right' }}><b>{fmt(totalDe(p))}</b> <span style={{ fontSize: 11, color: '#888' }}>c/IVA</span>
+                <div><span style={{ background: bg, color: fg, padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500 }}>{est}</span>{est === 'ENVIADO' && <span style={{ fontSize: 11, color: urg ? '#A32D2D' : '#888', marginLeft: 6 }}>{dias === 0 ? 'hoy' : 'hace ' + dias + ' d'}{urg ? ' · llamar' : ''}</span>}</div></div>
+            </div>
+            {p.motivo && est === 'PERDIDO' && <div style={{ fontSize: 12, color: '#791F1F', marginTop: 4 }}>Motivo: {p.motivo}</div>}
+            {!SOLO_LECTURA && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+              <button style={S.btnSm} onClick={() => compartir(p)}>📄 PDF / Compartir</button>
+              {p.telefono && <button style={S.btnSm} onClick={() => whatsapp(p)}>💬 WhatsApp</button>}
+              {(est === 'ENVIADO' || est === 'BORRADOR') && <button style={S.btnSm} onClick={() => put(p.id, { estado: 'GANADO', fechaCierre: hoy() })}>✅ Ganado</button>}
+              {(est === 'ENVIADO' || est === 'BORRADOR') && <button style={S.btnSm} onClick={() => { const m = prompt('¿Por qué se perdió? (precio, plazo, eligió otro…)') ; if (m !== null) put(p.id, { estado: 'PERDIDO', fechaCierre: hoy(), motivo: m }) }}>❌ Perdido</button>}
+              {(est === 'GANADO' || est === 'PERDIDO') && <button style={S.btnSm} onClick={() => put(p.id, { estado: 'ENVIADO', fechaCierre: '', motivo: '' })}>↩ Reabrir</button>}
+              <button style={S.btnSm} onClick={() => setF({ ...p })}>✏️ Editar</button>
+              <button style={S.btnSm} onClick={() => setF({ ...p, id: undefined, numero: undefined, estado: 'BORRADOR', fecha: hoy(), fechaEnvio: '', fechaCierre: '', motivo: '' })}>⧉ Duplicar</button>
+              <button style={S.btnDanger} onClick={async () => { if (confirm('¿Borrar este presupuesto?')) { await fetch('/api/presupuestos?id=' + p.id, { method: 'DELETE' }); cargar() } }}>Borrar</button>
+            </div>}
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 const S = {
