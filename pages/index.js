@@ -1569,6 +1569,7 @@ function TabPresupuestos() {
   const [lista, setLista] = useState([])
   const [f, setF] = useState(null)        // formulario abierto (nuevo o edicion)
   const [filtro, setFiltro] = useState('ABIERTOS')
+  const [vista, setVista] = useState('PLACAS')
   const [busy, setBusy] = useState(false)
   const cargar = useCallback(async () => { try { setLista(await fetch('/api/presupuestos', { cache: 'no-store' }).then(r => r.json())) } catch {} }, [])
   useEffect(() => { cargar() }, [cargar])
@@ -1601,11 +1602,13 @@ function TabPresupuestos() {
   }
   const seg = p => { const base = p.fechaEnvio || p.fecha; return diasDesde(base) }
   const totalDe = p => presTotal(p)
-  const abiertos = lista.filter(p => p.estado === 'ENVIADO')
-  const ganados = lista.filter(p => p.estado === 'GANADO'), perdidos = lista.filter(p => p.estado === 'PERDIDO')
+  const base = lista.filter(p => vista === 'TODOS' || (vista === 'OBRA') === esObra(p))
+  const cuenta = t => lista.filter(p => (t === 'OBRA') === esObra(p)).length
+  const abiertos = base.filter(p => p.estado === 'ENVIADO')
+  const ganados = base.filter(p => p.estado === 'GANADO'), perdidos = base.filter(p => p.estado === 'PERDIDO')
   const llamar = abiertos.filter(p => seg(p) >= 2)
   const tasa = ganados.length + perdidos.length ? Math.round(100 * ganados.length / (ganados.length + perdidos.length)) : null
-  const vis = lista.filter(p => filtro === 'TODOS' ? true : filtro === 'ABIERTOS' ? (p.estado === 'ENVIADO' || p.estado === 'BORRADOR' || !p.estado) : p.estado === filtro)
+  const vis = base.filter(p => filtro === 'TODOS' ? true : filtro === 'ABIERTOS' ? (p.estado === 'ENVIADO' || p.estado === 'BORRADOR' || !p.estado) : p.estado === filtro)
     .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || String(b.numero).localeCompare(String(a.numero)))
   const setItem = (i, k, v) => setF(x => ({ ...x, items: x.items.map((it, j) => j === i ? { ...it, [k]: v } : it) }))
   const elegir = (i, cod) => {
@@ -1720,10 +1723,14 @@ function TabPresupuestos() {
   }
   return (
     <div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        {[['PLACAS', 'Placas (PP)'], ['OBRA', 'Obras (PO)'], ['TODOS', 'Todos']].map(([k, t]) => <button key={k} style={{ ...S.btn, fontWeight: 600, ...(vista === k ? { background: '#171D80', color: '#fff', borderColor: '#171D80' } : {}) }} onClick={() => setVista(k)}>{t}{k !== 'TODOS' ? ' · ' + cuenta(k) : ''}</button>)}
+      </div>
       <div style={S.metrics}>
         <div style={S.metric}><div style={S.metricLabel}>Abiertos</div><div style={S.metricVal}>{abiertos.length}</div><div style={{ fontSize: 11, color: '#888' }}>{fmt(abiertos.reduce((s, p) => s + totalDe(p), 0))}</div></div>
         <div style={{ ...S.metric, background: llamar.length ? '#FAEEDA' : '#f5f5f5' }}><div style={S.metricLabel}>Para llamar hoy</div><div style={S.metricVal}>{llamar.length}</div><div style={{ fontSize: 11, color: '#888' }}>2+ días sin respuesta</div></div>
         <div style={S.metric}><div style={S.metricLabel}>Ganados</div><div style={{ ...S.metricVal, color: '#3B6D11' }}>{ganados.length}</div><div style={{ fontSize: 11, color: '#888' }}>{fmt(ganados.reduce((s, p) => s + totalDe(p), 0))}</div></div>
+        <div style={S.metric}><div style={S.metricLabel}>Ticket ganado prom.</div><div style={S.metricVal}>{ganados.length ? fmt(ganados.reduce((s, p) => s + totalDe(p), 0) / ganados.length) : '-'}</div></div>
         <div style={S.metric}><div style={S.metricLabel}>Tasa de cierre</div><div style={S.metricVal}>{tasa === null ? '-' : tasa + '%'}</div></div>
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
