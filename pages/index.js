@@ -679,7 +679,15 @@ function TabStock({ ventas }) {
   sumLineas(ventas.filter(cuentaStock), eg)
   const pend = {}
   sumLineas(ventas.filter(v => !salio(v)), pend)
+  const barras = COMBOS.map(c => ({ label: c[1].replace('ACM ', ''), valor: c[2] - (eg[c[0]] || 0), color: colorDe(c[1]) })).filter(r => r.valor > 0).sort((a, b) => b.valor - a.valor)
+  const totalBarras = barras.reduce((a, r) => a + r.valor, 0)
   return (
+    <div>
+    <div style={{ background: '#fff', border: '1px solid #eee', borderRadius: 10, padding: 16, marginBottom: 14 }}>
+      <div style={S.cardTitle}>Stock por color (en depósito)</div>
+      <BarrasH datos={barras} />
+      <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid #eee', display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 14 }}><span>TOTAL</span><span>{totalBarras} placas</span></div>
+    </div>
     <div style={S.tableWrap}>
       <table style={S.table}>
         <thead><tr>{['CÓDIGO','DESCRIPCIÓN','INICIAL','SALIERON','EN DEPÓSITO','VENDIDAS SIN DESPACHAR','DISPONIBLE',''].map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
@@ -702,6 +710,7 @@ function TabStock({ ventas }) {
           })}
         </tbody>
       </table>
+    </div>
     </div>
   )
 }
