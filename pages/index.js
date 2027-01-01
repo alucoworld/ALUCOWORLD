@@ -820,7 +820,143 @@ function TabDespacho({ ventas }) {
   )
 }
 
-function TabObras({ ventas, cobros, onUpdate }) {
+// ---------- Cuenta corriente con Alejandro (arranca 1/1/2027) ----------
+const ALE_INICIO = '2027-01-01'
+const aleMovs = (ventas, manual) => {
+  const m = []
+  ventas.forEach(v => {
+    if ((v.fecha || '') < ALE_INICIO) return
+    if (v.modal === 'OBRA ALEJANDRO' && v.moAlej > 0) m.push({ k: 'v' + v.id, fecha: v.fecha, txt: 'Mano de obra · ' + (v.cliente || '') + ' (fac ' + v.fac + ')', mas: v.moAlej, auto: true })
+    if (/^SB-ALEJANDR/.test(String(v.fac))) m.push({ k: 'v' + v.id, fecha: v.fecha, txt: 'Placas · ' + (v.lineas || []).reduce((a, l) => a + (parseFloat(l.cant) || 0), 0) + ' u. (' + v.fac + ')', menos: v.placas, auto: true })
+  })
+  manual.filter(x => x.tipo !== 'PENDIENTE').forEach(x => {
+    const med = x.medio ? ' · ' + x.medio.toLowerCase() : ''
+    if (x.tipo === 'PAGO') m.push({ k: x.id, id: x.id, fecha: x.fecha, txt: 'Pago a Alejandro' + med + (x.obs ? ' · ' + x.obs : ''), menos: x.monto })
+    else if (x.tipo === 'COBRO') m.push({ k: x.id, id: x.id, fecha: x.fecha, txt: 'Cobro de Alejandro' + med + (x.obs ? ' · ' + x.obs : ''), mas: x.monto })
+    else m.push({ k: x.id, id: x.id, fecha: x.fecha, txt: 'Ajuste' + (x.obs ? ' · ' + x.obs : ''), mas: x.monto > 0 ? x.monto : 0, menos: x.monto < 0 ? -x.monto : 0 })
+  })
+  m.sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '') || String(a.k).localeCompare(String(b.k)))
+  let s = 0
+  m.forEach(x => { s += (x.mas || 0) - (x.menos || 0); x.saldo = s })
+  return { m, saldo: s }
+}
+
+async function pdfCuentaAlejandro(m, saldo, pend) {
+  const { jsPDF } = await import('jspdf')
+  const d = new jsPDF({ unit: 'pt', format: 'a4' })
+  const W = 595, L = 40, R = W - 40
+  const n = x => '$ ' + Math.round(x || 0).toLocaleString('es-AR')
+  let y = 50
+  d.setFont('helvetica', 'bold'); d.setFontSize(16); d.setTextColor(23, 29, 128)
+  d.text('Cuenta corriente - Alejandro Marginet', L, y); y += 18
+  d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(90)
+  d.text('ACM Import S.R.L. (Alucoworld) · desde 01/01/2027 · emitido ' + fmtF(hoy()), L, y); y += 26
+  d.setFontSize(12); d.setTextColor(0); d.setFont('helvetica', 'bold')
+  const txt = saldo > 0 ? 'Saldo a favor de Alejandro: ' + n(saldo) : saldo < 0 ? 'Saldo a favor de Alucoworld: ' + n(-saldo) : 'Cuenta saldada: $ 0'
+  d.text(txt, L, y); y += 16
+  if (pend) { d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(90); d.text('Aparte (no incluido): ' + pend.map(p => p.obs + ' ' + n(p.monto)).join(' · '), L, y); y += 14 }
+  y += 8
+  const head = () => { d.setFillColor(23, 29, 128); d.rect(L, y - 11, R - L, 16, 'F'); d.setTextColor(255); d.setFont('helvetica', 'bold'); d.setFontSize(8.5); d.text('Fecha', L + 4, y); d.text('Detalle', L + 60, y); d.text('Suma', 380, y, { align: 'right' }); d.text('Resta', 455, y, { align: 'right' }); d.text('Saldo', R - 4, y, { align: 'right' }); y += 16 }
+  head()
+  d.setFont('helvetica', 'normal'); d.setTextColor(0)
+  if (!m.length) { d.text('Sin movimientos todavia.', L + 4, y) }
+  m.forEach((x, i) => {
+    if (y > 790) { d.addPage(); y = 50; head(); d.setFont('helvetica', 'normal'); d.setTextColor(0) }
+    if (i % 2) { d.setFillColor(245, 246, 250); d.rect(L, y - 10, R - L, 14, 'F') }
+    d.setFontSize(8.5)
+    d.text(fmtF(x.fecha), L + 4, y)
+    d.text(d.splitTextToSize(x.txt, 270)[0], L + 60, y)
+    if (x.mas) d.text(n(x.mas), 380, y, { align: 'right' })
+    if (x.menos) d.text(n(x.menos), 455, y, { align: 'right' })
+    d.text(n(x.saldo), R - 4, y, { align: 'right' })
+    y += 14
+  })
+  d.setFontSize(8); d.setTextColor(120)
+  d.text('Saldo positivo = Alucoworld le debe a Alejandro. Placas a USD 30/m2 sin IVA; fletes a cargo de Alucoworld.', L, Math.min(y + 16, 820))
+  return d.output('blob')
+}
+
+function CuentaAlejandro({ ventas }) {
+  const [manual, setManual] = useState(null)
+  const [f, setF] = useState(null)
+  const cargar = () => apiGet('/api/cuenta-alejandro').then(setManual)
+  useEffect(() => { cargar() }, [])
+  if (!manual) return <div style={S.empty}>Cargando...</div>
+  const { m, saldo } = aleMovs(ventas, manual)
+  const pend = manual.filter(x => x.tipo === 'PENDIENTE')
+  const guardar = async () => {
+    const monto = parseFloat(String(f.monto).replace(',', '.'))
+    if (!monto || !f.fecha) return alert('Falta fecha o monto')
+    await apiPost('/api/cuenta-alejandro', { fecha: f.fecha, tipo: f.tipo, monto: f.tipo === 'AJUSTE' ? (f.signo === '-' ? -monto : monto) : monto, medio: f.tipo === 'AJUSTE' ? '' : f.medio, obs: f.obs }, false)
+    setF(null); cargar()
+  }
+  const borrar = async id => { if (confirm('¿Borrar este movimiento?')) { await apiDelete('/api/cuenta-alejandro', id, '/api/cuenta-alejandro'); cargar() } }
+  const compartir = async () => {
+    const blob = await pdfCuentaAlejandro(m, saldo, pend)
+    const file = new File([blob], 'Cuenta_Alejandro_' + hoy() + '.pdf', { type: 'application/pdf' })
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Cuenta corriente Alejandro' }); return } } catch { return }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click()
+  }
+  const col = saldo > 0 ? '#A32D2D' : '#1E6B1E'
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+        <div style={{ ...S.metric, flex: '1 1 220px' }}><div style={S.metricLabel}>{saldo > 0 ? 'Le debemos a Alejandro' : saldo < 0 ? 'Alejandro nos debe' : 'Cuenta saldada'}</div><div style={{ ...S.metricVal, color: col }}>{fmt(Math.abs(saldo))}</div><div style={{ fontSize: 11, color: '#888' }}>desde 01/01/27 · sin IVA</div></div>
+        {pend.map(p => <div key={p.id} style={{ ...S.metric, flex: '1 1 220px', background: '#FFF1B8' }}><div style={S.metricLabel}>Pendiente aparte</div><div style={S.metricVal}>{fmt(p.monto)}</div><div style={{ fontSize: 11, color: '#7A5B00' }}>{p.obs}</div></div>)}
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        <button style={{ ...S.btnSm, background: '#171D80', color: '#fff' }} onClick={() => setF({ tipo: 'PAGO', fecha: hoy(), monto: '', medio: 'TRANSFERENCIA', obs: '', signo: '+' })}>+ Pago a Alejandro</button>
+        <button style={S.btnSm} onClick={() => setF({ tipo: 'COBRO', fecha: hoy(), monto: '', medio: 'TRANSFERENCIA', obs: '', signo: '+' })}>+ Cobro de Alejandro</button>
+        <button style={S.btnSm} onClick={() => setF({ tipo: 'AJUSTE', fecha: hoy(), monto: '', medio: '', obs: '', signo: '+' })}>+ Ajuste</button>
+        <button style={S.btnSm} onClick={compartir}>📄 Compartir PDF</button>
+      </div>
+      {f && (
+        <div style={{ ...S.socioCard, marginBottom: 12 }}>
+          <div style={{ fontWeight: 600, marginBottom: 8 }}>{f.tipo === 'PAGO' ? 'Pago a Alejandro' : f.tipo === 'COBRO' ? 'Cobro de Alejandro' : 'Ajuste'}</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <input type="date" style={S.input} value={f.fecha} onChange={e => setF({ ...f, fecha: e.target.value })} />
+            <input type="number" inputMode="decimal" placeholder="Monto $" style={S.input} value={f.monto} onChange={e => setF({ ...f, monto: e.target.value })} />
+            {f.tipo !== 'AJUSTE' && <select style={S.input} value={f.medio} onChange={e => setF({ ...f, medio: e.target.value })}><option>TRANSFERENCIA</option><option>EFECTIVO</option></select>}
+            {f.tipo === 'AJUSTE' && <select style={S.input} value={f.signo} onChange={e => setF({ ...f, signo: e.target.value })}><option value="+">Suma (le debemos más)</option><option value="-">Resta (le debemos menos)</option></select>}
+            <input placeholder="Detalle (opcional)" style={{ ...S.input, flex: '1 1 200px' }} value={f.obs} onChange={e => setF({ ...f, obs: e.target.value })} />
+          </div>
+          <div style={{ marginTop: 8 }}><button style={{ ...S.btnSm, background: '#171D80', color: '#fff' }} onClick={guardar}>Guardar</button> <button style={S.btnSm} onClick={() => setF(null)}>Cancelar</button></div>
+        </div>
+      )}
+      <div style={S.tableWrap}>
+        <table style={S.table}>
+          <thead><tr>{['FECHA', 'DETALLE', 'SUMA (le debemos)', 'RESTA', 'SALDO', ''].map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <tbody>
+            {!m.length && <tr><td colSpan={6} style={S.empty}>Sin movimientos desde el 01/01/27.</td></tr>}
+            {m.map((x, i) => (
+              <tr key={x.k} style={i % 2 ? { background: '#fafafa' } : {}}>
+                <td style={S.td}>{fmtF(x.fecha)}</td><td style={S.td}>{x.txt}</td>
+                <td style={S.td}>{x.mas ? fmt(x.mas) : ''}</td><td style={S.td}>{x.menos ? fmt(x.menos) : ''}</td>
+                <td style={{ ...S.td, fontWeight: 600 }}>{fmt(x.saldo)}</td>
+                <td style={S.td}>{x.id && <button style={S.btnSm} onClick={() => borrar(x.id)}>✕</button>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ fontSize: 11, color: '#888', marginTop: 8 }}>Las placas que le vendemos (fac SB-ALEJANDR) y su mano de obra en obras (modalidad Alejandro) entran solas desde Ventas. Fletes a cargo nuestro.</div>
+    </div>
+  )
+}
+
+function TabObras(props) {
+  const [vista, setVista] = useState('obras')
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        {[['obras', 'Obras'], ['ale', 'Cuenta Alejandro']].map(([k, t]) => <button key={k} onClick={() => setVista(k)} style={{ ...S.btnSm, padding: '6px 14px', ...(vista === k ? { background: '#171D80', color: '#fff' } : {}) }}>{t}</button>)}
+      </div>
+      {vista === 'obras' ? <TabObrasLista {...props} /> : <CuentaAlejandro ventas={props.ventas} />}
+    </div>
+  )
+}
+
+function TabObrasLista({ ventas, cobros, onUpdate }) {
   const [filtro, setFiltro] = useState('accion')
   const [abierta, setAbierta] = useState(null)
   const obras = ventas.filter(v => String(v.modal || '').startsWith('OBRA'))
