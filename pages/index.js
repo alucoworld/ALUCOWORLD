@@ -1448,17 +1448,60 @@ async function pdfPresupuesto(p) {
   return d.output('blob')
 }
 
-async function pdfObra(p) {
+async function datosImg(url) {
+  try { const b = await fetch(url).then(r => r.blob()); return await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(b) }) } catch { return null }
+}
+async function imgsDe(p) { try { return p.id ? await fetch('/api/presupuestos-img?id=' + p.id, { cache: 'no-store' }).then(r => r.json()) : [] } catch { return [] } }
+// reduce una foto/plano a un JPEG liviano para guardarlo (max ~1100 px)
+async function achicarImg(file, max = 1100, q = 0.62) {
+  const url = URL.createObjectURL(file); const img = new Image(); img.src = url; await img.decode()
+  const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight))
+  const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k)
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height)
+  URL.revokeObjectURL(url); return c.toDataURL('image/jpeg', q)
+}
+async function pdfObra(p, imgsExtra) {
   const { jsPDF } = await import('jspdf')
   const d = new jsPDF({ unit: 'pt', format: 'a4', orientation: 'landscape' })
   const W = 842, H = 595, X = 42, R = W - 42, CW = 350, CL = X, CR = 450
   const c = obraCalc(p)
   const n0 = x => '$' + Math.round(x || 0).toLocaleString('es-AR')
   const logo = await logoOscuro()
-  if (logo) d.addImage(logo.url, 'PNG', X, 28, 56, 56 * logo.h / logo.w)
-  d.setFont('helvetica', 'bold'); d.setFontSize(8.5); d.setTextColor(17, 18, 20); d.text('Alucoworld · Placas de aluminio compuesto', R, 44, { align: 'right' })
-  d.setFont('helvetica', 'normal'); d.setTextColor(107, 114, 128); d.text('Guevara 1181, CABA, Argentina', R, 57, { align: 'right' }); d.text('+54 9 11 4949-7885 · www.alucoworld.com.ar', R, 70, { align: 'right' })
-  d.setDrawColor(227, 229, 233); d.setLineWidth(0.8); d.line(X, 96, R, 96); d.setDrawColor(209, 0, 21); d.setLineWidth(1.6); d.line(X, 96, X + 40, 96)
+  const valido = fmtF(validoHasta({ fecha: p.fecha, validez: p.validez || 7 })), fechaTxt = fmtF(p.fecha || hoy())
+  // ---------- hoja 1: tapa ----------
+  const [hero, t1, t2, t3, logoB] = await Promise.all(['/obra/hero.jpg', '/obra/t1.jpg', '/obra/t2.jpg', '/obra/t3.jpg', '/logo-blanco.png'].map(datosImg))
+  const PX = 470
+  d.setFillColor(17, 18, 20); d.rect(0, 0, W, H, 'F')
+  if (hero) d.addImage(hero, 'JPEG', 0, 0, PX, H)
+  try { d.setGState(new d.GState({ opacity: 0.45 })); d.setFillColor(0, 0, 0); d.rect(0, H - 70, PX, 70, 'F'); d.setGState(new d.GState({ opacity: 1 })) } catch {}
+  d.setFont('helvetica', 'normal'); d.setFontSize(6.5); d.setTextColor(170, 172, 178); d.text('OBRA REALIZADA', 28, 563, { charSpace: 0.9 })
+  d.setFont('helvetica', 'bold'); d.setFontSize(9); d.setTextColor(255); d.text('Edificio residencial · Balcones', 28, 577)
+  const TX = PX + 36
+  if (logoB) d.addImage(logoB, 'PNG', TX, 34, 60, 60 * 120 / 204)
+  d.setFont('helvetica', 'normal'); d.setFontSize(8); d.setTextColor(150, 154, 162); d.text('Placas de aluminio compuesto · Desde 2015', TX, 108)
+  d.setDrawColor(209, 0, 21); d.setLineWidth(2); d.line(TX, 144, TX + 20, 144)
+  d.setFont('helvetica', 'bold'); d.setFontSize(7.5); d.setTextColor(200, 203, 210); d.text('PROPUESTA COMERCIAL', TX + 28, 147, { charSpace: 1.3 })
+  d.setFontSize(30); d.setTextColor(255); d.text('Presupuesto', TX, 184)
+  d.setFont('helvetica', 'normal'); d.setFontSize(22); d.text('N.º ' + p.numero, TX, 214)
+  d.setDrawColor(55, 58, 64); d.setLineWidth(0.8); d.line(TX, 252, W - 36, 252)
+  const lv = (x, y, l, v) => { d.setFont('helvetica', 'normal'); d.setFontSize(6.5); d.setTextColor(150, 154, 162); d.text(l, x, y, { charSpace: 0.9 }); d.setFont('helvetica', 'bold'); d.setFontSize(10.5); d.setTextColor(255); d.text(d.splitTextToSize(String(v || '—'), W - 36 - x)[0], x, y + 15) }
+  const obraTapa = p.obraTapa || [p.obra, String(p.ubicacion || '').split('.')[0].split(' (')[0]].filter(Boolean).join(' — ')
+  lv(TX, 275, 'PREPARADO PARA', p.cliente); lv(TX, 318, 'OBRA', obraTapa); lv(TX, 361, 'FECHA', fechaTxt); lv(TX + 124, 361, 'VÁLIDO HASTA', valido)
+  d.setDrawColor(55, 58, 64); d.line(TX, 392, W - 36, 392)
+  d.setFont('helvetica', 'normal'); d.setFontSize(6.5); d.setTextColor(150, 154, 162); d.text('ALGUNAS DE NUESTRAS OBRAS', TX, 410, { charSpace: 0.9 })
+  ;[t1, t2, t3].forEach((t, k) => { if (t) d.addImage(t, 'JPEG', TX + k * 103.5, 422, 96, 108) })
+  d.setDrawColor(55, 58, 64); d.line(TX, 547, W - 36, 547)
+  d.setFont('helvetica', 'bold'); d.setFontSize(7.5); d.setTextColor(255); d.text('www.alucoworld.com.ar  ·  info@alucoworld.com.ar', TX, 560)
+  d.setFont('helvetica', 'normal'); d.setTextColor(150, 154, 162); d.text('+54 9 11 4949-7885  ·  @alucoworld  ·  Guevara 1181, CABA', TX, 573)
+  // ---------- hoja 2: presupuesto ----------
+  d.addPage()
+  const cabecera = () => {
+    if (logo) d.addImage(logo.url, 'PNG', X, 28, 56, 56 * logo.h / logo.w)
+    d.setFont('helvetica', 'bold'); d.setFontSize(8.5); d.setTextColor(17, 18, 20); d.text('Alucoworld · Placas de aluminio compuesto', R, 44, { align: 'right' })
+    d.setFont('helvetica', 'normal'); d.setTextColor(107, 114, 128); d.text('Guevara 1181, CABA, Argentina', R, 57, { align: 'right' }); d.text('+54 9 11 4949-7885 · www.alucoworld.com.ar', R, 70, { align: 'right' })
+    d.setDrawColor(227, 229, 233); d.setLineWidth(0.8); d.line(X, 96, R, 96); d.setDrawColor(209, 0, 21); d.setLineWidth(1.6); d.line(X, 96, X + 40, 96)
+  }
+  cabecera()
   // recuadro
   const y0 = 112; d.setFillColor(244, 245, 247); d.rect(X, y0, R - X, 56, 'F')
   const cab = [['CLIENTE', p.cliente, 0], ['TELÉFONO', p.telefono || '—', 180], ['E-MAIL', p.email || '—', 300], ['PRESUPUESTO N.º', p.numero, 450], ['FECHA', fmtF(p.fecha || hoy()), 560], ['VÁLIDO HASTA', fmtF(validoHasta({ fecha: p.fecha, validez: p.validez || 7 })), 650]]
@@ -1494,12 +1537,29 @@ async function pdfObra(p) {
   d.setFont('helvetica', 'bold'); d.setFontSize(17); d.setTextColor(...INK); d.text(n0(c.neto) + ' + IVA', R, yt + 28, { align: 'right' })
   d.setFont('helvetica', 'normal'); d.setFontSize(7.5); d.setTextColor(154, 160, 170); d.text('Tipo de cambio de referencia: ' + n0(parseFloat(p.dolar)) + ' (BNA)', R, yt + 42, { align: 'right' })
   para('Todo lo no cotizado en el presente será considerado "adicional" y será facturado. El presupuesto se actualizará con el tipo de cambio BNA.', X, yt + 66, R - X, 7.5, [154, 160, 170])
+  // ---------- anexo: planos / fotos del cliente ----------
+  const imgs = (imgsExtra || []).filter(Boolean)
+  for (let g0 = 0; g0 < imgs.length; g0 += 4) {
+    const grupo = imgs.slice(g0, g0 + 4)
+    d.addPage(); cabecera()
+    d.setFont('helvetica', 'bold'); d.setFontSize(7.5); d.setTextColor(209, 0, 21); d.text('ANEXO', X, 122, { charSpace: 1 })
+    d.setFontSize(20); d.setTextColor(17, 18, 20); d.text(p.tituloAnexo || 'Documentación del proyecto', X, 146)
+    const top = 164, bot = H - 50, gap = 16, n = grupo.length, cols = n === 4 ? 2 : n, rows = Math.ceil(n / cols)
+    const cw = (R - X - gap * (cols - 1)) / cols, ch = (bot - top - gap * (rows - 1)) / rows
+    grupo.forEach((im, k) => {
+      const r = Math.floor(k / cols), cc = k % cols, x0 = X + cc * (cw + gap), y0 = top + r * (ch + gap)
+      d.setFillColor(244, 245, 247); d.setDrawColor(227, 229, 233); d.setLineWidth(0.6); d.rect(x0, y0, cw, ch, 'FD')
+      let pr = { width: 4, height: 3 }; try { pr = d.getImageProperties(im) } catch {}
+      const bw = cw - 28, bh = ch - 28, sc = Math.min(bw / pr.width, bh / pr.height), w = pr.width * sc, h = pr.height * sc
+      d.addImage(im, 'JPEG', x0 + (cw - w) / 2, y0 + (ch - h) / 2, w, h)
+    })
+  }
   // pie
   const n = d.getNumberOfPages()
-  for (let k = 1; k <= n; k++) { d.setPage(k); d.setFont('helvetica', 'normal'); d.setFontSize(7.5); d.setTextColor(154, 160, 170); d.text('www.alucoworld.com.ar  ·  info@alucoworld.com.ar  ·  @alucoworld', X, H - 30); d.text('Página ' + k + ' de ' + n, R, H - 30, { align: 'right' }) }
+  for (let k = 2; k <= n; k++) { d.setPage(k); d.setFont('helvetica', 'normal'); d.setFontSize(7.5); d.setTextColor(154, 160, 170); d.text('www.alucoworld.com.ar  ·  info@alucoworld.com.ar  ·  @alucoworld', X, H - 30); d.text('Página ' + k + ' de ' + n, R, H - 30, { align: 'right' }) }
   return d.output('blob')
 }
-const pdfDe = p => esObra(p) ? pdfObra(p) : pdfPresupuesto(p)
+const pdfDe = async p => esObra(p) ? pdfObra(p, p._imgs || await imgsDe(p)) : pdfPresupuesto(p)
 
 const PPTO_VACIO = () => ({ cliente: '', telefono: '', fecha: hoy(), validez: 1, dolar: PPTO_TC, entrega: 'Inmediata', corte: false, pago: PPTO_PAGO, descPct: '', obs: '', items: [{ codigo: '1008002', nombre: 'Bright Silver', placas: '', usd: '' }] })
 const OBRA_VACIA = () => ({ tipo: 'OBRA', cliente: '', telefono: '', email: '', obra: '', fecha: hoy(), validez: 7, dolar: PPTO_TC, descripcion: PO_DESC, placas: '', usd: '', m2: '', moM2: '', totalFijo: '', plazo: '', ubicacion: '', tramitacion: 'Los permisos municipales y otros quedan a cargo del contratante.', pago: PO_PAGO.join('\n'), notas: PO_NOTAS.join('\n') })
@@ -1519,9 +1579,12 @@ function TabPresupuestos() {
     if (esObra(f)) { if (!(obraCalc(f).neto > 0)) return alert('Cargá placas + m² de mano de obra con sus precios, o un total fijo.') } else
     if (!f.items.length || f.items.some(i => !(parseFloat(i.placas) > 0) || !(parseFloat(i.usd) > 0))) return alert('Completá placas y USD/m² en cada renglón.')
     setBusy(true)
-    const body = { ...f, estado: estado || f.estado || 'BORRADOR' }
+    const { _imgs, ...resto } = f
+    const body = { ...resto, estado: estado || f.estado || 'BORRADOR', ...(esObra(f) ? { nImg: (_imgs || []).length } : {}) }
+    let id = f.id
     if (f.id) await fetch('/api/presupuestos?id=' + f.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-    else await fetch('/api/presupuestos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    else { const r = await fetch('/api/presupuestos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()); id = r.id }
+    if (esObra(f) && _imgs && id) await fetch('/api/presupuestos-img?id=' + id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ imgs: _imgs }) })
     setBusy(false); setF(null); cargar()
   }
   const compartir = async (p) => {
@@ -1582,6 +1645,18 @@ function TabPresupuestos() {
           <div><div style={S.metricLabel}>Notas (una por renglón)</div>{T('notas', 3)}</div>
         </div>
         <div style={{ marginBottom: 12 }}><div style={S.metricLabel}>Tramitación municipal</div>{I('tramitacion', '')}</div>
+        <div style={{ marginBottom: 12 }}>
+          <div style={S.metricLabel}>Planos / fotos del cliente (van en la última hoja, hasta 8)</div>
+          <input type="file" accept="image/*" multiple onChange={async e => {
+            const fs = Array.from(e.target.files || []); e.target.value = ''
+            const actuales = f._imgs || []; const nuevos = []
+            for (const fl of fs.slice(0, Math.max(0, 8 - actuales.length))) { try { nuevos.push(await achicarImg(fl, 1100, 0.6)) } catch {} }
+            setF(x => ({ ...x, _imgs: [...(x._imgs || []), ...nuevos] }))
+          }} />
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+            {(f._imgs || []).map((im, k) => <div key={k} style={{ position: 'relative' }}><img src={im} alt="" style={{ height: 70, borderRadius: 6, border: '1px solid #ddd' }} /><button style={{ ...S.btnDanger, position: 'absolute', top: 2, right: 2, padding: '0 6px' }} onClick={() => setF(x => ({ ...x, _imgs: x._imgs.filter((_, j) => j !== k) }))}>×</button></div>)}
+          </div>
+        </div>
         <div style={S.metrics}>
           {c.discriminado && <div style={S.metric}><div style={S.metricLabel}>Material</div><div style={S.metricVal}>{fmt(c.material)}</div></div>}
           {c.discriminado && <div style={S.metric}><div style={S.metricLabel}>Mano de obra</div><div style={S.metricVal}>{fmt(c.manoObra)}</div></div>}
@@ -1590,7 +1665,7 @@ function TabPresupuestos() {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button style={S.btnPrimary} disabled={busy} onClick={() => guardar(f.estado)}>Guardar</button>
-          <button style={S.btn} onClick={async () => { const blob = await pdfObra(f); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Presupuesto ' + (f.numero || 'borrador') + '.pdf'; a.click() }}>Ver PDF</button>
+          <button style={S.btn} onClick={async () => { const blob = await pdfObra(f, f._imgs); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Presupuesto ' + (f.numero || 'borrador') + '.pdf'; a.click() }}>Ver PDF</button>
           <button style={S.btn} onClick={() => setF(null)}>Cancelar</button>
         </div>
       </div>
@@ -1675,8 +1750,8 @@ function TabPresupuestos() {
               {(est === 'ENVIADO' || est === 'BORRADOR') && <button style={S.btnSm} onClick={() => put(p.id, { estado: 'GANADO', fechaCierre: hoy() })}>✅ Ganado</button>}
               {(est === 'ENVIADO' || est === 'BORRADOR') && <button style={S.btnSm} onClick={() => { const m = prompt('¿Por qué se perdió? (precio, plazo, eligió otro…)') ; if (m !== null) put(p.id, { estado: 'PERDIDO', fechaCierre: hoy(), motivo: m }) }}>❌ Perdido</button>}
               {(est === 'GANADO' || est === 'PERDIDO') && <button style={S.btnSm} onClick={() => put(p.id, { estado: 'ENVIADO', fechaCierre: '', motivo: '' })}>↩ Reabrir</button>}
-              <button style={S.btnSm} onClick={() => setF({ ...p })}>✏️ Editar</button>
-              <button style={S.btnSm} onClick={() => setF({ ...p, id: undefined, numero: undefined, estado: 'BORRADOR', fecha: hoy(), fechaEnvio: '', fechaCierre: '', motivo: '' })}>⧉ Duplicar</button>
+              <button style={S.btnSm} onClick={async () => setF(esObra(p) ? { ...p, _imgs: await imgsDe(p) } : { ...p })}>✏️ Editar</button>
+              <button style={S.btnSm} onClick={async () => setF({ ...p, ...(esObra(p) ? { _imgs: await imgsDe(p) } : {}), id: undefined, numero: undefined, estado: 'BORRADOR', fecha: hoy(), fechaEnvio: '', fechaCierre: '', motivo: '' })}>⧉ Duplicar</button>
               <button style={S.btnDanger} onClick={async () => { if (confirm('¿Borrar este presupuesto?')) { await fetch('/api/presupuestos?id=' + p.id, { method: 'DELETE' }); cargar() } }}>Borrar</button>
             </div>}
           </div>
