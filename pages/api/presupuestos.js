@@ -7,7 +7,7 @@ export default async function handler(req, res) {
     const lista = await getData('presupuestos')
     const b = req.body || {}
     const nums = lista.map(p => parseInt(String(p.numero).replace(/\D/g, ''), 10)).filter(n => !isNaN(n))
-    const numero = b.numero || 'PW-' + String((nums.length ? Math.max(...nums) : 0) + 1).padStart(4, '0')
+    const numero = b.numero || String((nums.length ? Math.max(...nums) : 0) + 1).padStart(4, '0')
     const nuevo = { ...b, id: b.id || Date.now().toString(), numero }
     lista.push(nuevo)
     await setData('presupuestos', lista)
