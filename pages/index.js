@@ -841,7 +841,7 @@ const aleMovs = (ventas, manual) => {
   return { m, saldo: s }
 }
 
-async function pdfCuentaAlejandro(m, saldo, pend) {
+async function pdfCuentaAlejandro(m, saldo, pend, desde) {
   const { jsPDF } = await import('jspdf')
   const d = new jsPDF({ unit: 'pt', format: 'a4' })
   const W = 595, L = 40, R = W - 40
@@ -850,7 +850,7 @@ async function pdfCuentaAlejandro(m, saldo, pend) {
   d.setFont('helvetica', 'bold'); d.setFontSize(16); d.setTextColor(23, 29, 128)
   d.text('Cuenta corriente - Alejandro Marginet', L, y); y += 18
   d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(90)
-  d.text('ACM Import S.R.L. (Alucoworld) · desde 01/01/2027 · emitido ' + fmtF(hoy()), L, y); y += 26
+  d.text('ACM Import S.R.L. (Alucoworld) · desde ' + (desde || '01/01/2027') + ' · emitido ' + fmtF(hoy()), L, y); y += 26
   d.setFontSize(12); d.setTextColor(0); d.setFont('helvetica', 'bold')
   const txt = saldo > 0 ? 'Saldo a favor de Alejandro: ' + n(saldo) : saldo < 0 ? 'Saldo a favor de Alucoworld: ' + n(-saldo) : 'Cuenta saldada: $ 0'
   d.text(txt, L, y); y += 16
@@ -879,7 +879,10 @@ async function pdfCuentaAlejandro(m, saldo, pend) {
 function CuentaAlejandro({ ventas }) {
   const [manual, setManual] = useState(null)
   const [f, setF] = useState(null)
+  const [hist, setHist] = useState(null)
+  const [verHist, setVerHist] = useState(false)
   const cargar = () => apiGet('/api/cuenta-alejandro').then(setManual)
+  const abrirHist = async () => { if (!hist) { const h = await apiGet('/api/cuenta-alejandro-hist'); let sd = 0; setHist(h.map((r, i) => { sd += r[2] - r[3]; return { k: 'h' + i, fecha: r[0] ? '20' + r[0].slice(0, 2) + '-' + r[0].slice(2, 4) + '-' + r[0].slice(4, 6) : '', txt: r[1] || '', mas: r[2], menos: r[3], saldo: sd } })) } setVerHist(v => !v) }
   useEffect(() => { cargar() }, [])
   if (!manual) return <div style={S.empty}>Cargando...</div>
   const { m, saldo } = aleMovs(ventas, manual)
@@ -891,6 +894,12 @@ function CuentaAlejandro({ ventas }) {
     setF(null); cargar()
   }
   const borrar = async id => { if (confirm('¿Borrar este movimiento?')) { await apiDelete('/api/cuenta-alejandro', id, '/api/cuenta-alejandro'); cargar() } }
+  const compartirHist = async () => {
+    const blob = await pdfCuentaAlejandro(hist, hist[hist.length - 1].saldo, null, '14/09/2021 (historial completo hasta 31/12/2026)')
+    const file = new File([blob], 'Cuenta_Alejandro_historial.pdf', { type: 'application/pdf' })
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Historial Alejandro' }); return } } catch { return }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click()
+  }
   const compartir = async () => {
     const blob = await pdfCuentaAlejandro(m, saldo, pend)
     const file = new File([blob], 'Cuenta_Alejandro_' + hoy() + '.pdf', { type: 'application/pdf' })
@@ -909,6 +918,7 @@ function CuentaAlejandro({ ventas }) {
         <button style={S.btnSm} onClick={() => setF({ tipo: 'COBRO', fecha: hoy(), monto: '', medio: 'TRANSFERENCIA', obs: '', signo: '+' })}>+ Cobro de Alejandro</button>
         <button style={S.btnSm} onClick={() => setF({ tipo: 'AJUSTE', fecha: hoy(), monto: '', medio: '', obs: '', signo: '+' })}>+ Ajuste</button>
         <button style={S.btnSm} onClick={compartir}>📄 Compartir PDF</button>
+        <button style={S.btnSm} onClick={abrirHist}>{verHist ? 'Ocultar historial ▲' : 'Historial 2021-2026 ▼'}</button>
       </div>
       {f && (
         <div style={{ ...S.socioCard, marginBottom: 12 }}>
@@ -939,6 +949,28 @@ function CuentaAlejandro({ ventas }) {
           </tbody>
         </table>
       </div>
+      {verHist && hist && (
+        <div style={{ marginTop: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+            <div style={{ fontWeight: 600 }}>Historial 2021–2026 (del Excel) · {hist.length} movimientos · cierra en {fmt(hist[hist.length - 1].saldo)}</div>
+            <button style={S.btnSm} onClick={compartirHist}>📄 PDF del historial</button>
+          </div>
+          <div style={{ ...S.tableWrap, maxHeight: 480, overflowY: 'auto' }}>
+            <table style={S.table}>
+              <thead><tr>{['FECHA', 'DETALLE', 'DEUDA', 'PAGO', 'SALDO'].map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+              <tbody>
+                {[...hist].reverse().map((x, i) => (
+                  <tr key={x.k} style={i % 2 ? { background: '#fafafa' } : {}}>
+                    <td style={S.td}>{fmtF(x.fecha)}</td><td style={S.td}>{x.txt}</td>
+                    <td style={S.td}>{x.mas ? fmt(x.mas) : ''}</td><td style={S.td}>{x.menos ? fmt(x.menos) : ''}</td>
+                    <td style={{ ...S.td, fontWeight: 600 }}>{fmt(x.saldo)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
       <div style={{ fontSize: 11, color: '#888', marginTop: 8 }}>Las placas que le vendemos (fac SB-ALEJANDR) y su mano de obra en obras (modalidad Alejandro) entran solas desde Ventas. Fletes a cargo nuestro.</div>
     </div>
   )
