@@ -700,6 +700,46 @@ function TabCobros({ cobros, ventas, onAdd, onDelete }) {
   )
 }
 
+const ING_NOM = { '1008002': 'Bright Silver', '1006001': 'Metallic Grey', '1008014': 'Black', '1006015': 'Milk White', '1008009': 'Dark Blue', '1008008': 'Green', '1008007': 'Red', '1006017': 'Bronze', '1008030': 'Silver Brushed', '1008011': 'Yellow', '1008033': 'Mirror', '201235': 'DJZ-201235 Wood Anti-Scratch', '1006042': 'Oak', '1008024': 'Orange', '1008001': 'Silver' }
+const nomIng = cod => cod.split(/[-+]/).map(c => (ING_NOM[c] ? c + ' ' + ING_NOM[c] : c)).join(' + ')
+function PedidoBorrador({ nombre }) {
+  const [p, setP] = useState(null)
+  const [msg, setMsg] = useState('')
+  useEffect(() => { fetch('/api/pedido-borrador', { cache: 'no-store' }).then(r => r.json()).then(d => setP(d || { cont: nombre, lineas: [['1008002-1006001', 290], ['1008002-1008014', 90], ['1006015-201235', 70]] })).catch(() => {}) }, [nombre])
+  if (!p) return null
+  const tot = p.lineas.reduce((a, l) => a + (parseFloat(l[1]) || 0), 0)
+  const set = (i, k, v) => setP({ ...p, lineas: p.lineas.map((l, j) => j === i ? (k === 0 ? [v, l[1]] : [l[0], v]) : l) })
+  const guardar = async () => { await fetch('/api/pedido-borrador', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) }); setMsg('Guardado ✓') }
+  const texto = () => 'Hi Shane, order ' + p.cont + ' (1 x 40HC, 590 sheets, 1.5 x 5.0 m, 4 mm / 0.40 / 0.40):\n' + p.lineas.filter(l => l[0] && parseFloat(l[1]) > 0).map(l => '- ' + nomIng(l[0]) + ': ' + l[1] + ' sheets').join('\n') + '\nTotal: ' + tot + ' sheets.\nPlease send the proforma invoice. Thanks!'
+  const copiar = async () => { try { await navigator.clipboard.writeText(texto()); setMsg('Mensaje copiado ✓ (en inglés, para pegar en el grupo de WhatsApp)') } catch { setMsg(texto()) } }
+  const opciones = COMBOS.map(c => [c[0], c[1].replace('ACM ', '')])
+  return (
+    <div style={{ ...S.card, border: '1px solid #171D80', marginBottom: 12 }}>
+      <div style={S.cardTitle}>{p.cont} · borrador del próximo pedido</div>
+      {p.lineas.map((l, i) => (
+        <div key={i} style={{ display: 'flex', gap: 6, marginBottom: 6, alignItems: 'center' }}>
+          <select style={{ ...S.input, flex: 1 }} value={l[0]} onChange={e => set(i, 0, e.target.value)}>
+            <option value="">Elegir combinación…</option>
+            {opciones.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+          </select>
+          <input style={{ ...S.input, width: 80 }} type="number" value={l[1]} onChange={e => set(i, 1, e.target.value)} />
+          <button style={S.btnDanger} onClick={() => setP({ ...p, lineas: p.lineas.filter((_, j) => j !== i) })}>×</button>
+        </div>
+      ))}
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, margin: '8px 0' }}>
+        <button style={S.btnSm} onClick={() => setP({ ...p, lineas: [...p.lineas, ['', 90]] })}>+ Agregar combinación</button>
+        <span style={{ fontWeight: 700, color: tot === 590 ? '#3B6D11' : tot > 590 ? '#A32D2D' : '#854F0B' }}>{tot} / 590 placas{tot < 590 ? ' · faltan ' + (590 - tot) : tot > 590 ? ' · sobran ' + (tot - 590) : ' ✓'}</span>
+      </div>
+      {p.lineas.some(l => l[0] && parseFloat(l[1]) > 0 && parseFloat(l[1]) < 90) && <div style={{ fontSize: 12, color: '#854F0B' }}>⚠️ Mínimo 90 placas por combinación (excepto las que ya acordaste en 70).</div>}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+        <button style={S.btnPrimary} onClick={guardar}>Guardar borrador</button>
+        <button style={S.btn} onClick={copiar}>📋 Copiar mensaje para Shane</button>
+      </div>
+      {msg && <div style={{ fontSize: 12, marginTop: 6, whiteSpace: 'pre-wrap', color: '#444' }}>{msg}</div>}
+    </div>
+  )
+}
+
 function Reposicion({ ventas }) {
   const [meses, setMeses] = useState(4)
   const [ritmo, setRitmo] = useState('')
@@ -729,6 +769,7 @@ function Reposicion({ ventas }) {
   const cel = (v, c) => <td style={{ ...S.td, textAlign: 'right', ...(c ? { color: c } : {}) }}>{v}</td>
   return (
     <div>
+      <PedidoBorrador nombre="T34" />
       {PEDIDOS.map(p => (
         <div key={p.cont} style={{ ...S.card, marginBottom: 10 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}><b>{p.cont} · llega en {p.etaTxt}</b><span style={{ fontSize: 13 }}>{p.lineas.reduce((a, l) => a + l[1], 0)} placas · USD {p.total.toLocaleString('es-AR')}</span></div>
