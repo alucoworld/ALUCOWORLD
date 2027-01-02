@@ -1848,6 +1848,8 @@ function CompletarCostos({ lista, onGuardar }) {
 function TabRentabilidad({ ventas, onUpdate }) {
   const [per, setPer] = useState('3M')
   const [ver, setVer] = useState('clientes')
+  const [obrasP, setObrasP] = useState([])
+  useEffect(() => { fetch('/api/obras-ppto', { cache: 'no-store' }).then(r => r.json()).then(setObrasP).catch(() => {}) }, [])
   const ahora = new Date()
   const desde = per === 'MES' ? hoy().slice(0, 8) + '01' : per === '3M' ? new Date(ahora.getFullYear(), ahora.getMonth() - 2, 1).toISOString().slice(0, 10) : per === 'ANIO' ? ahora.getFullYear() + '-01-01' : '0000'
   const vs = ventas.filter(v => (v.fecha || '') >= desde && v.placas > 0 && !v.sinGanancia)   // sinGanancia: facturas prestadas a un cliente de un socio
@@ -1860,7 +1862,8 @@ function TabRentabilidad({ ventas, onUpdate }) {
   const pl = conCosto.reduce((a, v) => a + placasDe(v), 0)
   const mg = x => x.fact ? x.gan / x.fact * 100 : 0
   const agrupar = kf => { const m = {}; conCosto.forEach(v => { const k = kf(v) || '—'; const o = m[k] || (m[k] = { k, fact: 0, gan: 0, pl: 0, n: 0 }); o.fact += base(v); o.gan += gananciaDe(v); o.pl += placasDe(v); o.n++ }); return Object.values(m) }
-  const filas = (ver === 'clientes' ? agrupar(v => v.cliente) : ver === 'modalidad' ? agrupar(v => v.modal) : agrupar(v => (v.fecha || '').slice(0, 7))).sort((a, b) => ver === 'mes' ? (a.k < b.k ? 1 : -1) : b.gan - a.gan)
+  const nomObra = v => { const o = obrasP.find(x => String(x.numero) === String(v.ppto || '')); return o ? o.cliente + ' · Ppto ' + o.numero : (/OBRA/.test(v.modal) ? '(obra sin presupuesto asignado)' : '') }
+  const filas = (ver === 'obras' ? agrupar(nomObra).filter(x => x.k !== '—') : ver === 'clientes' ? agrupar(v => v.cliente) : ver === 'modalidad' ? agrupar(v => v.modal) : agrupar(v => (v.fecha || '').slice(0, 7))).sort((a, b) => ver === 'mes' ? (a.k < b.k ? 1 : -1) : b.gan - a.gan)
   const bajas = conCosto.map(v => ({ v, m: base(v) ? gananciaDe(v) / base(v) * 100 : 0 })).filter(x => x.m < 15).sort((a, b) => a.m - b.m).slice(0, 12)
   const col = m => m < 0 ? '#A32D2D' : m < 15 ? '#854F0B' : '#3B6D11'
   const chip = (k, l, cur, set) => <button key={k} style={cur === k ? S.btnPrimary : S.btn} onClick={() => set(k)}>{l}</button>
@@ -1875,10 +1878,10 @@ function TabRentabilidad({ ventas, onUpdate }) {
         ))}
       </div>
       {sinCosto.length > 0 && <CompletarCostos lista={sinCosto} onGuardar={(v, ch) => onUpdate(v.id, ch)} />}
-      <div style={{ display: 'flex', gap: 6, margin: '12px 0 8px' }}>{chip('clientes', 'Por cliente', ver, setVer)}{chip('modalidad', 'Por modalidad', ver, setVer)}{chip('mes', 'Por mes', ver, setVer)}</div>
+      <div style={{ display: 'flex', gap: 6, margin: '12px 0 8px' }}>{chip('clientes', 'Por cliente', ver, setVer)}{chip('obras', 'Por obra', ver, setVer)}{chip('modalidad', 'Por modalidad', ver, setVer)}{chip('mes', 'Por mes', ver, setVer)}</div>
       <div style={S.tableWrap}>
         <table style={S.table}>
-          <thead><tr>{[ver === 'clientes' ? 'CLIENTE' : ver === 'modalidad' ? 'MODALIDAD' : 'MES', 'VENTAS', 'PLACAS', 'S/IVA', 'GANANCIA', 'MARGEN', '$/PLACA'].map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <thead><tr>{[ver === 'clientes' ? 'CLIENTE' : ver === 'obras' ? 'OBRA' : ver === 'modalidad' ? 'MODALIDAD' : 'MES', 'VENTAS', 'PLACAS', 'S/IVA', 'GANANCIA', 'MARGEN', '$/PLACA'].map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
           <tbody>
             {filas.slice(0, ver === 'clientes' ? 30 : 99).map((x, i) => (
               <tr key={x.k} style={i % 2 ? { background: '#fafafa' } : {}}>
