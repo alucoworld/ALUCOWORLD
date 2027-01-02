@@ -201,7 +201,7 @@ export default function App() {
       })()}
       <div style={S.content}>
         {tab === 11 && <TabPresupuestos />}
-        {tab === 12 && <TabRentabilidad ventas={ventas} />}
+        {tab === 12 && <TabRentabilidad ventas={ventas} onUpdate={updateVenta} />}
         {tab === 10 && <TabObras ventas={ventas} cobros={cobros} onUpdate={updateVenta} />}
         {tab === 9 && <TabDashboard ventas={ventas} cobros={cobros} irA={setTab} />}
         {tab === 0 && <TabVentas ventas={ventas} cobros={cobros} onDelete={deleteVenta} onUpdate={updateVenta} />}
@@ -1730,7 +1730,36 @@ const PPTO_VACIO = () => ({ cliente: '', telefono: '', fecha: hoy(), validez: 1,
 const OBRA_VACIA = () => ({ tipo: 'OBRA', cliente: '', telefono: '', email: '', obra: '', fecha: hoy(), validez: 7, dolar: PPTO_TC, descripcion: PO_DESC, placas: '', usd: '', m2: '', moM2: '', totalFijo: '', plazo: '', ubicacion: '', tramitacion: 'Los permisos municipales y otros quedan a cargo del contratante.', pago: PO_PAGO.join('\n'), notas: PO_NOTAS.join('\n') })
 const ESTADO_PPTO = { BORRADOR: ['#eee', '#555'], ENVIADO: ['#E6F1FB', '#0C447C'], GANADO: ['#EAF3DE', '#27500A'], PERDIDO: ['#FCEBEB', '#791F1F'] }
 
-function TabRentabilidad({ ventas }) {
+function CompletarCostos({ lista, onGuardar }) {
+  const [abierto, setAbierto] = useState(false)
+  const [d, setD] = useState({})
+  const set = (id, k, x) => setD(p => ({ ...p, [id]: { ...(p[id] || {}), [k]: x } }))
+  const guardar = async v => {
+    const x = d[v.id] || {}
+    const n = parseFloat(x.n), tc = parseFloat(x.tc) || 1655
+    if (!(n > 0)) return alert('Poné la cantidad de placas.')
+    await onGuardar(v, { costo: Math.round(n * 7.5 * (x.caro ? 22 : 20) * tc), obs: (v.obs || '') + ' | Costo placas: ' + n + ' pl. a TC ' + tc + (x.caro ? ' (+10%)' : '') })
+  }
+  return (
+    <div style={{ ...S.card, borderColor: '#E8C48A' }}>
+      <div style={{ fontSize: 13, color: '#854F0B', cursor: 'pointer' }} onClick={() => setAbierto(!abierto)}>⚠️ {lista.length} venta(s) sin costo de placas {abierto ? '▲' : '▼ tocá para completarlas'}</div>
+      {abierto && lista.map(v => (
+        <div key={v.id} style={{ borderTop: '1px solid #eee', marginTop: 8, paddingTop: 8 }}>
+          <div style={{ fontSize: 13 }}><b>{v.fac}</b> · {v.cliente} · {fmtF(v.fecha)} · {fmt(v.placas)} s/IVA</div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }}>
+            <input style={{ ...S.input, width: 90 }} type="number" placeholder="placas" value={(d[v.id] || {}).n || ''} onChange={e => set(v.id, 'n', e.target.value)} />
+            <input style={{ ...S.input, width: 90 }} type="number" placeholder="TC 1655" value={(d[v.id] || {}).tc || ''} onChange={e => set(v.id, 'tc', e.target.value)} />
+            <label style={{ fontSize: 12 }}><input type="checkbox" checked={!!(d[v.id] || {}).caro} onChange={e => set(v.id, 'caro', e.target.checked)} /> Madera/Brush (+10%)</label>
+            <button style={S.btnSm} onClick={() => guardar(v)}>Guardar</button>
+            <button style={S.btnSm} title="Sin placas: solo mano de obra o recorte" onClick={() => confirm('¿Marcar la ' + v.fac + ' sin costo de placas (solo mano de obra o recorte)?') && onGuardar(v, { costoCero: true, obs: (v.obs || '') + ' | Sin costo de placas (solo MO o recorte).' })}>Sin placas</button>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function TabRentabilidad({ ventas, onUpdate }) {
   const [per, setPer] = useState('3M')
   const [ver, setVer] = useState('clientes')
   const ahora = new Date()
@@ -1759,7 +1788,7 @@ function TabRentabilidad({ ventas }) {
           <div key={l} style={S.metric}><div style={S.metricLabel}>{l}</div><div style={{ ...S.metricVal, ...(c ? { color: c } : {}) }}>{v}</div></div>
         ))}
       </div>
-      {sinCosto.length > 0 && <div style={{ ...S.card, fontSize: 12, color: '#854F0B' }}>⚠️ {sinCosto.length} venta(s) sin costo de placas cargado no entran en el cálculo (así no inflan el margen; las facturas de una obra cuyo costo está en otra factura sí entran): {sinCosto.slice(0, 8).map(v => v.fac).join(', ')}{sinCosto.length > 8 ? '…' : ''}</div>}
+      {sinCosto.length > 0 && <CompletarCostos lista={sinCosto} onGuardar={(v, ch) => onUpdate(v.id, ch)} />}
       <div style={{ display: 'flex', gap: 6, margin: '12px 0 8px' }}>{chip('clientes', 'Por cliente', ver, setVer)}{chip('modalidad', 'Por modalidad', ver, setVer)}{chip('mes', 'Por mes', ver, setVer)}</div>
       <div style={S.tableWrap}>
         <table style={S.table}>
