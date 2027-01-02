@@ -220,7 +220,7 @@ export default function App() {
 
 const COLOR_PLACA = { 'Madera Clara': '#D9B88F', 'Mirror': '#2b2b55', 'Grafito': '#4b4b4b', 'Bronze': '#C8A165', 'Azul': '#2563B8', 'Brush': '#8392a5', 'Rojo': '#C0392B', 'Verde': '#27AE60', 'Oak': '#8B6B14', 'Amarillo': '#E5B800', 'Naranja': '#E67E22', 'Negro': '#333', 'Oro': '#B8860B' }
 const colorDe = d => { const k = Object.keys(COLOR_PLACA).find(k => d.includes(k)); return k ? COLOR_PLACA[k] : '#185FA5' }
-const gananciaDe = v => v.modal === 'OBRA AGUSTIN' ? ((v.placas || 0) - (v.costo || 0)) * 0.5 : (v.placas || 0) + (v.meca || 0) - (v.costo || 0) - (v.alfredo || 0) - (v.moAlej || 0)
+const gananciaDe = v => v.sinGanancia ? 0 : v.modal === 'OBRA AGUSTIN' ? ((v.placas || 0) - (v.costo || 0)) * 0.5 : (v.placas || 0) + (v.meca || 0) - (v.costo || 0) - (v.alfredo || 0) - (v.moAlej || 0)
 
 function BarrasH({ datos, unidad = 'pl.', formato }) {
   const max = Math.max(1, ...datos.map(d => d.valor))
@@ -1764,9 +1764,9 @@ function TabRentabilidad({ ventas, onUpdate }) {
   const [ver, setVer] = useState('clientes')
   const ahora = new Date()
   const desde = per === 'MES' ? hoy().slice(0, 8) + '01' : per === '3M' ? new Date(ahora.getFullYear(), ahora.getMonth() - 2, 1).toISOString().slice(0, 10) : per === 'ANIO' ? ahora.getFullYear() + '-01-01' : '0000'
-  const vs = ventas.filter(v => (v.fecha || '') >= desde && v.placas > 0)
+  const vs = ventas.filter(v => (v.fecha || '') >= desde && v.placas > 0 && !v.sinGanancia)   // sinGanancia: facturas prestadas a un cliente de un socio
   const base = v => (v.placas || 0) + (v.meca || 0)
-  const kObra = v => v.obraId || ((/Ppto (\d+)/.exec(v.obs || '') || [])[1]) || ''
+  const kObra = v => v.obraId || ((/(?:Ppto|Presupuesto) (\d+)/.exec(v.obs || '') || [])[1]) || ''
   const obrasConCosto = new Set(ventas.filter(v => v.costo > 0 && kObra(v)).map(kObra))
   const tieneCosto = v => v.costo > 0 || v.costoCero || (kObra(v) && obrasConCosto.has(kObra(v)))
   const conCosto = vs.filter(tieneCosto), sinCosto = vs.filter(v => !tieneCosto(v))
