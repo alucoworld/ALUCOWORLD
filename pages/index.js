@@ -368,6 +368,7 @@ function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
           <div key={l} style={S.metric}><div style={S.metricLabel}>{l}</div><div style={{ ...S.metricVal, ...(c ? { color: c } : {}) }}>{v}</div></div>
         ))}
       </div>
+      <SubirFacturas ventas={todas} />
       {rem && <RemitoModal v={rem} ventas={todas} onClose={() => setRem(null)} onSave={(vv, r) => onUpdate(vv.id, { remito: r })} />}
       <div style={S.tableWrap}>
         <table style={S.table}>
@@ -1373,6 +1374,30 @@ function FacturaPdfBtn({ fac }) {
     </>
   ) : (
     <label style={{ ...S.btnSm, cursor: 'pointer' }}>📎 Adjuntar factura<input type="file" accept="application/pdf" style={{ display: 'none' }} onChange={subir} /></label>
+  )
+}
+
+function SubirFacturas({ ventas }) {
+  const [msg, setMsg] = useState('')
+  const subir = async e => {
+    const fs = [...(e.target.files || [])]; e.target.value = ''
+    if (!fs.length) return
+    const ok = [], mal = []
+    for (const f of fs) {
+      const m = /(?:FA|FC|NC)?[-_ ]*\d[-_ ]+0*(\d{3,5})(?!\d)/i.exec(f.name) || /0002-0*(\d{3,5})/.exec(f.name)
+      const fac = m && m[1]
+      if (!fac || f.size > 3000000 || !/pdf$/i.test(f.name)) { mal.push(f.name); continue }
+      const data = await leerArchivo(f)
+      const r = await fetch('/api/factura-pdf?fac=' + fac, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: f.name, data }) })
+      if (r.ok) ok.push(fac + (ventas.some(v => String(v.fac) === fac) ? '' : ' (sin venta cargada todavía)')); else mal.push(f.name)
+    }
+    setMsg((ok.length ? '✓ Guardadas: ' + ok.join(', ') + '. ' : '') + (mal.length ? '✗ No pude leer el número o pesa más de 3 MB: ' + mal.join(', ') : ''))
+  }
+  return (
+    <div style={{ marginBottom: 10 }}>
+      <label style={{ ...S.btn, cursor: 'pointer', display: 'inline-block' }}>📎 Subir facturas PDF (varias juntas)<input type="file" multiple accept="application/pdf" style={{ display: 'none' }} onChange={subir} /></label>
+      {msg && <div style={{ fontSize: 12, marginTop: 6, color: '#444' }}>{msg}</div>}
+    </div>
   )
 }
 
