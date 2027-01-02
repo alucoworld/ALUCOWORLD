@@ -220,7 +220,7 @@ export default function App() {
 
 const COLOR_PLACA = { 'Madera Clara': '#D9B88F', 'Mirror': '#2b2b55', 'Grafito': '#4b4b4b', 'Bronze': '#C8A165', 'Azul': '#2563B8', 'Brush': '#8392a5', 'Rojo': '#C0392B', 'Verde': '#27AE60', 'Oak': '#8B6B14', 'Amarillo': '#E5B800', 'Naranja': '#E67E22', 'Negro': '#333', 'Oro': '#B8860B' }
 const colorDe = d => { const k = Object.keys(COLOR_PLACA).find(k => d.includes(k)); return k ? COLOR_PLACA[k] : '#185FA5' }
-const gananciaDe = v => v.sinGanancia ? 0 : v.modal === 'OBRA AGUSTIN' ? ((v.placas || 0) - (v.costo || 0)) * 0.5 : (v.placas || 0) + (v.meca || 0) - (v.costo || 0) - (v.alfredo || 0) - (v.moAlej || 0)
+const gananciaDe = v => v.sinGanancia ? 0 : v.modal === 'OBRA AGUSTIN' ? ((v.placas || 0) - (v.costo || 0) - (v.moAlej || 0)) * 0.5 : (v.placas || 0) + (v.meca || 0) - (v.costo || 0) - (v.alfredo || 0) - (v.moAlej || 0)
 
 function BarrasH({ datos, unidad = 'pl.', formato }) {
   const max = Math.max(1, ...datos.map(d => d.valor))
@@ -1034,7 +1034,7 @@ function ObrasPorPresupuesto({ ventas, cobros, onUpdate }) {
     const fact = fs.reduce((a, v) => a + base(v), 0), costo = fs.reduce((a, v) => a + (v.costo || 0), 0), mo = fs.reduce((a, v) => a + (v.moAlej || 0), 0)
     const ag = o.socio === 'AGUSTIN'
     const utilHoy = fs.reduce((a, v) => a + gananciaDe(v), 0)
-    const utilProy = ag ? (total - costo) * 0.5 : total - costo - mo - fs.reduce((a, v) => a + (v.alfredo || 0), 0)
+    const utilProy = ag ? (total - costo - mo) * 0.5 : total - costo - mo - fs.reduce((a, v) => a + (v.alfredo || 0), 0)
     const cComIva = fs.reduce((a, v) => a + civaDe(v), 0), cob = fs.reduce((a, v) => a + cobPara(v.fac, cobros), 0)
     return { fs, total, fact, costo, mo, utilHoy, utilProy, pct: total ? fact / total * 100 : 0, mg: total ? utilProy / total * 100 : 0, saldo: cComIva - cob }
   }
@@ -1076,7 +1076,7 @@ function ObrasPorPresupuesto({ ventas, cobros, onUpdate }) {
           {abierta === o.id && (
             <div style={{ marginTop: 10 }}>
               <div style={{ fontSize: 13, lineHeight: 1.7 }}>
-                Costo de placas <b>{fmt(c.costo)}</b> · Mano de obra Alejandro <b>{fmt(c.mo)}</b><br />
+                Costo de placas <b>{fmt(c.costo)}</b> · Mano de obra <b>{fmt(c.mo)}</b><br />
                 Utilidad de lo facturado hasta hoy <b>{fmt(c.utilHoy)}</b> · Utilidad proyectada al 100% <b>{fmt(c.utilProy)}</b>
               </div>
               <div style={{ margin: '8px 0', fontSize: 13, fontWeight: 600 }}>Facturas de esta obra</div>
@@ -1901,7 +1901,7 @@ function TabRentabilidad({ ventas, onUpdate }) {
           <div style={{ fontSize: 11, color: '#888', marginTop: 6 }}>En obras, la mano de obra y las placas van en la primera factura, así que una factura suelta puede verse baja o alta sin serlo.</div>
         </div>
       )}
-      <div style={{ fontSize: 11, color: '#888', marginTop: 8 }}>Ganancia = placas + mecanizado − costo de placas − Alfredo − mano de obra de Alejandro (Obras con Agustín: 50% de placas − costo). Sin selladores ni flete.</div>
+      <div style={{ fontSize: 11, color: '#888', marginTop: 8 }}>Ganancia = placas + mecanizado − costo de placas − Alfredo − mano de obra de Alejandro (Obras con Agustín: 50% de placas − costo − mano de obra). Sin selladores ni flete.</div>
     </div>
   )
 }
