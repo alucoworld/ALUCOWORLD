@@ -392,7 +392,7 @@ function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
                   <td style={{ ...S.td, textAlign: 'right' }}>{fmt(cob)}</td>
                   <td style={{ ...S.td, textAlign: 'right', fontWeight: 600, color: Math.abs(saldo) < 1 ? '#3B6D11' : saldo > 0 ? '#A32D2D' : '#854F0B' }}>{fmt(saldo)}</td>
                   <td style={S.td}><DespachoCelda v={v} onUpdate={onUpdate} /></td>
-                  <td style={S.td}><button style={S.btnDanger} onClick={() => onDelete(v.id)}>×</button></td>
+                  <td style={{ ...S.td, whiteSpace: 'nowrap' }}>{(v.lineas || []).length > 0 && <button style={{ ...S.btnSm, marginRight: 4 }} title="Remito para el depósito" onClick={() => bajarRemito(v)}>📄 Remito</button>}<button style={S.btnDanger} onClick={() => onDelete(v.id)}>×</button></td>
                 </tr>
               )
             })}
@@ -1346,6 +1346,42 @@ async function logoOscuro() {
   } catch { return null }
 }
 
+async function pdfRemito(v) {
+  const { jsPDF } = await import('jspdf')
+  const d = new jsPDF({ unit: 'pt', format: 'a4' }), W = 595, M = 40
+  const lg = await logoOscuro()
+  if (lg) d.addImage(lg.url, 'PNG', M, 34, 130, 130 * lg.h / lg.w)
+  d.setTextColor(17, 18, 20); d.setFont('helvetica', 'bold'); d.setFontSize(18); d.text('REMITO DE RETIRO', W - M, 50, { align: 'right' })
+  d.setFontSize(10); d.setFont('helvetica', 'normal'); d.setTextColor(90)
+  d.text('Factura N° ' + v.fac, W - M, 68, { align: 'right' }); d.text('Fecha: ' + fmtF(v.fecha), W - M, 82, { align: 'right' })
+  d.setDrawColor(200); d.line(M, 100, W - M, 100)
+  d.setTextColor(17, 18, 20); d.setFont('helvetica', 'bold'); d.setFontSize(9); d.text('CLIENTE', M, 122)
+  d.setFont('helvetica', 'normal'); d.setFontSize(12); d.text(String(v.cliente || ''), M, 138)
+  let y = 172
+  d.setFillColor(17, 18, 20); d.rect(M, y, W - 2 * M, 22, 'F'); d.setTextColor(255); d.setFont('helvetica', 'bold'); d.setFontSize(9)
+  d.text('CÓDIGO', M + 10, y + 15); d.text('DESCRIPCIÓN', M + 120, y + 15); d.text('CANT.', W - M - 10, y + 15, { align: 'right' })
+  y += 22; d.setTextColor(17, 18, 20); d.setFont('helvetica', 'normal'); d.setFontSize(11)
+  let tot = 0
+  ;(v.lineas || []).filter(l => l.combo || l.cant).forEach(l => {
+    const desc = l.color ? 'ACM ' + String(l.color).replace(/^ACM /, '') : (l.desc || COMBOS.find(c => c[0] === l.combo)?.[1] || '')
+    const n = parseFloat(l.cant) || 0; tot += n
+    d.text(String(l.combo || ''), M + 10, y + 17); d.text(desc, M + 120, y + 17, { maxWidth: 300 }); d.text(String(n), W - M - 10, y + 17, { align: 'right' })
+    y += 28; d.setDrawColor(225); d.line(M, y, W - M, y)
+  })
+  d.setFont('helvetica', 'bold'); d.text('TOTAL PLACAS', M + 120, y + 22); d.text(String(tot), W - M - 10, y + 22, { align: 'right' })
+  y += 50
+  if (v.obs) { d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(110); d.text('Obs: ' + String(v.obs).slice(0, 220), M, y, { maxWidth: W - 2 * M }); y += 30 }
+  d.setTextColor(17, 18, 20); d.setFont('helvetica', 'bold'); d.setFontSize(9); d.text('RETIRA', M, y + 10)
+  d.setFont('helvetica', 'normal'); d.setDrawColor(150)
+  ;[['Nombre y apellido', 0], ['DNI', 1], ['Fecha y hora de retiro', 2]].forEach(([t, i]) => { const yy = y + 40 + i * 34; d.line(M, yy, W - M, yy); d.setFontSize(8); d.setTextColor(120); d.text(t, M, yy + 11) })
+  y += 170
+  d.setDrawColor(150); d.line(M, y, M + 200, y); d.line(W - M - 200, y, W - M, y)
+  d.setFontSize(8); d.setTextColor(120); d.text('Firma de quien retira', M, y + 11); d.text('Firma y sello del depósito', W - M - 200, y + 11)
+  d.setFontSize(8); d.text('Controlar cantidad y estado de las placas al retirar. Este remito no es válido como factura.', W / 2, 800, { align: 'center' })
+  return d.output('blob')
+}
+const bajarRemito = async v => { const blob = await pdfRemito(v); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Remito ' + v.fac + ' - ' + String(v.cliente || '').slice(0, 30) + '.pdf'; a.click() }
+
 async function pdfPresupuesto(p) {
   const { jsPDF } = await import('jspdf')
   const d = new jsPDF({ unit: 'pt', format: 'a4' })
@@ -1792,6 +1828,7 @@ function TabPresupuestos() {
               {p.telefono && <button style={S.btnSm} onClick={() => whatsapp(p)}>💬 WhatsApp</button>}
               {(est === 'ENVIADO' || est === 'BORRADOR') && <button style={S.btnSm} onClick={() => put(p.id, { estado: 'GANADO', fechaCierre: hoy() })}>✅ Ganado</button>}
               {(est === 'ENVIADO' || est === 'BORRADOR') && <button style={S.btnSm} onClick={() => { const m = prompt('¿Por qué se perdió? (precio, plazo, eligió otro…)') ; if (m !== null) put(p.id, { estado: 'PERDIDO', fechaCierre: hoy(), motivo: m }) }}>❌ Perdido</button>}
+              {p.fac && <button style={S.btnSm} onClick={async () => { const vs = await fetch('/api/ventas').then(r => r.json()); const v = vs.find(x => String(x.fac) === String(p.fac)); if (v && (v.lineas || []).length) bajarRemito(v); else alert('La venta ' + p.fac + ' no tiene placas cargadas.') }}>📄 Remito</button>}
               {est === 'GANADO' && !p.fac && <button style={{ ...S.btnSm, background: '#171D80', color: '#fff', borderColor: '#171D80' }} onClick={() => abrirPv(p)}>🧾 Pasar a venta</button>}
               {(est === 'GANADO' || est === 'PERDIDO') && <button style={S.btnSm} onClick={() => put(p.id, { estado: 'ENVIADO', fechaCierre: '', motivo: '' })}>↩ Reabrir</button>}
               <button style={S.btnSm} onClick={async () => setF(esObra(p) ? { ...p, _imgs: await imgsDe(p) } : { ...p })}>✏️ Editar</button>
