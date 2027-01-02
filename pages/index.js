@@ -32,6 +32,11 @@ const INGRESOS = [
   { fecha: '2026-12-29', cont: 'T31', combo: '1006015-1008009', cant: 120 },
   { fecha: '2026-12-29', cont: 'T31', combo: '1008014-1008007', cant: 90 },
 ]
+// Contenedores pedidos y en camino (proforma del proveedor). Al llegar, pasar sus lineas a INGRESOS.
+const PEDIDOS = [
+  { cont: 'T32', eta: '2027-02-15', etaTxt: 'febrero 2027', fob: 8.2, total: 36395, proforma: '6/11/2026', lineas: [['1008002-1006001', 200], ['1006015-1008009', 120], ['1008002-1008014', 90], ['1006015-1006017', 90], ['1006015-1006017', 90]], nota: 'La proforma repite Blanco-Bronze dos veces (90 + 90). Confirmá con Shane si la segunda es otra combinación.' },
+  { cont: 'T33', eta: '2027-03-15', etaTxt: 'marzo 2027', fob: 13, fobMadera: 16, total: 60195, proforma: '29/12/2026', lineas: [['1008002-1006001', 125], ['1006015-1008008', 90], ['1008002-1008014', 125], ['1008014-1008007', 90], ['1006015-201235', 160]], pago: '30% antes de producir, 50% antes del embarque, 20% contra copia del BL' },
+]
 const ingDe = cod => INGRESOS.filter(i => i.combo === cod).reduce((a, i) => a + i.cant, 0)
 const ingDespues = (cod, fecha) => INGRESOS.filter(i => i.combo === cod && i.fecha > fecha).reduce((a, i) => a + i.cant, 0)
 const COMBOS = COMBOS_BASE.map(c => [c[0], c[1], c[2] + ingDe(c[0])])
@@ -695,7 +700,83 @@ function TabCobros({ cobros, ventas, onAdd, onDelete }) {
   )
 }
 
+function Reposicion({ ventas }) {
+  const [meses, setMeses] = useState(4)
+  const [ritmo, setRitmo] = useState('')
+  const nom = c => (COMBOS.find(x => x[0] === c) || [c, c])[1].replace('ACM ', '')
+  const eg = {}, pend = {}, dem = {}
+  COMBOS.forEach(c => { eg[c[0]] = 0 })
+  sumLineas(ventas.filter(cuentaStock), eg)
+  sumLineas(ventas.filter(v => !salio(v)), pend)
+  ventas.filter(v => (v.fecha || '') >= STOCK_FECHA).forEach(v => (v.lineas || []).forEach(l => { if (l.combo) dem[l.combo] = (dem[l.combo] || 0) + (parseFloat(l.cant) || 0) }))
+  const dias = Math.max(15, (Date.now() - new Date(STOCK_FECHA).getTime()) / 864e5)
+  const obsTot = Object.values(dem).reduce((a, b) => a + b, 0) / dias * 30
+  const totMes = parseFloat(ritmo) || obsTot
+  const k = obsTot ? totMes / obsTot : 1
+  const lleg = (cont, c) => (PEDIDOS.find(p => p.cont === cont)?.lineas || []).filter(l => l[0] === c).reduce((a, l) => a + l[1], 0)
+  const codes = [...new Set([...COMBOS.map(c => c[0]), ...PEDIDOS.flatMap(p => p.lineas.map(l => l[0])), ...Object.keys(dem)])]
+  const filas = codes.map(c => {
+    const disp = (COMBOS.find(x => x[0] === c)?.[2] || 0) - (eg[c] || 0) - (pend[c] || 0)
+    const mes = (dem[c] || 0) / dias * 30 * k
+    const t32 = lleg('T32', c), t33 = lleg('T33', c)
+    const finFeb = disp - mes * 1.5 + t32     // T32 llega a mitad de febrero (aprox.)
+    const finMar = disp - mes * 2.5 + t32 + t33
+    const necesidad = Math.max(0, mes * meses - finMar)
+    const sug = necesidad < 30 ? 0 : Math.max(90, Math.ceil(necesidad / 10) * 10)
+    return { c, n: nom(c), disp, mes, t32, t33, finFeb, finMar, sug, cob: mes > 0 ? disp / mes : null }
+  }).filter(r => r.disp || r.mes || r.t32 || r.t33).sort((a, b) => b.mes - a.mes)
+  const sugTot = filas.reduce((a, r) => a + r.sug, 0)
+  const cel = (v, c) => <td style={{ ...S.td, textAlign: 'right', ...(c ? { color: c } : {}) }}>{v}</td>
+  return (
+    <div>
+      {PEDIDOS.map(p => (
+        <div key={p.cont} style={{ ...S.card, marginBottom: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}><b>{p.cont} · llega en {p.etaTxt}</b><span style={{ fontSize: 13 }}>{p.lineas.reduce((a, l) => a + l[1], 0)} placas · USD {p.total.toLocaleString('es-AR')}</span></div>
+          <div style={{ fontSize: 12, color: '#555', margin: '4px 0' }}>FOB USD {p.fob}/m²{p.fobMadera ? ' (madera USD ' + p.fobMadera + ')' : ''} · proforma {p.proforma}{p.pago ? ' · ' + p.pago : ''}</div>
+          <div style={{ fontSize: 13 }}>{p.lineas.map(l => l[1] + ' ' + nom(l[0])).join(' · ')}</div>
+          {p.nota && <div style={{ fontSize: 12, color: '#854F0B', marginTop: 4 }}>⚠️ {p.nota}</div>}
+        </div>
+      ))}
+      <div style={{ fontSize: 12, color: '#854F0B', marginBottom: 8 }}>
+        T33 sube a USD 13/m² (T32 era 8,20): +59% en el costo de origen. Conviene revisar el costo base de USD 20/m² que usa el sistema.
+      </div>
+      <div style={{ ...S.card, marginBottom: 10 }}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
+          <span>Ritmo de venta observado: <b>{Math.round(obsTot)} placas/mes</b> (desde el 2/12, poco historial)</span>
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8 }}>
+          <div><div style={S.metricLabel}>Ritmo a usar (placas/mes)</div><input style={{ ...S.input, width: 120 }} type="number" placeholder={String(Math.round(obsTot))} value={ritmo} onChange={e => setRitmo(e.target.value)} /></div>
+          <div><div style={S.metricLabel}>Meses a cubrir con el próximo pedido</div><input style={{ ...S.input, width: 120 }} type="number" value={meses} onChange={e => setMeses(parseFloat(e.target.value) || 1)} /></div>
+        </div>
+        <div style={{ fontSize: 11, color: '#888', marginTop: 6 }}>El ritmo total se reparte entre combinaciones según lo vendido desde el 2/12. Disponible = en depósito menos lo vendido sin despachar.</div>
+      </div>
+      <div style={S.tableWrap}>
+        <table style={S.table}>
+          <thead><tr>{['COMBINACIÓN', 'DISPONIBLE', 'VENTA/MES', 'ALCANZA', '+T32 (feb)', '+T33 (mar)', 'FIN FEB', 'FIN MAR', 'PEDIR EN T34'].map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <tbody>
+            {filas.map((r, i) => (
+              <tr key={r.c} style={i % 2 ? { background: '#fafafa' } : {}}>
+                <td style={{ ...S.td, fontWeight: 600 }}>{r.n}</td>
+                {cel(r.disp, r.disp < 30 ? '#A32D2D' : null)}
+                {cel(Math.round(r.mes))}
+                {cel(r.cob == null ? '–' : r.cob.toFixed(1) + ' m', r.cob != null && r.cob < 1.5 ? '#A32D2D' : null)}
+                {cel(r.t32 || '')}{cel(r.t33 || '')}
+                {cel(Math.round(r.finFeb), r.finFeb < 30 ? '#A32D2D' : null)}
+                {cel(Math.round(r.finMar), r.finMar < 30 ? '#A32D2D' : null)}
+                {cel(r.sug || '', '#171D80')}
+              </tr>
+            ))}
+          </tbody>
+          <tfoot><tr><td style={{ ...S.td, fontWeight: 700 }}>Sugerido total</td><td colSpan={7} style={S.td} /><td style={{ ...S.td, textAlign: 'right', fontWeight: 700, color: sugTot > 590 ? '#A32D2D' : '#171D80' }}>{sugTot} pl.</td></tr></tfoot>
+        </table>
+      </div>
+      <div style={{ fontSize: 11, color: '#888', marginTop: 8 }}>Un contenedor trae 590 placas (mínimo 90 por combinación). Regla: pedir cuando una combinación queda en 30 o menos. "Fin feb" y "fin mar" descuentan la venta al ritmo indicado y suman lo que llega.</div>
+    </div>
+  )
+}
+
 function TabStock({ ventas }) {
+  const [vst, setVst] = useState('stock')
   const eg = {}
   COMBOS.forEach(c => eg[c[0]] = 0)
   sumLineas(ventas.filter(cuentaStock), eg)
@@ -703,8 +784,11 @@ function TabStock({ ventas }) {
   sumLineas(ventas.filter(v => !salio(v)), pend)
   const barras = COMBOS.map(c => ({ label: c[1].replace('ACM ', ''), valor: c[2] - (eg[c[0]] || 0), color: colorDe(c[1]) })).filter(r => r.valor > 0).sort((a, b) => b.valor - a.valor)
   const totalBarras = barras.reduce((a, r) => a + r.valor, 0)
+  const tg = <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>{[['stock', 'Stock'], ['repo', 'Contenedores y reposición']].map(([k, t]) => <button key={k} onClick={() => setVst(k)} style={vst === k ? S.btnPrimary : S.btn}>{t}</button>)}</div>
+  if (vst === 'repo') return <div>{tg}<Reposicion ventas={ventas} /></div>
   return (
     <div>
+    {tg}
     <div style={{ background: '#fff', border: '1px solid #eee', borderRadius: 10, padding: 16, marginBottom: 14 }}>
       <div style={S.cardTitle}>Stock por color (en depósito)</div>
       <BarrasH datos={barras} />
