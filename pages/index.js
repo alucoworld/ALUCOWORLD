@@ -1570,6 +1570,7 @@ function TabPresupuestos() {
   const [f, setF] = useState(null)        // formulario abierto (nuevo o edicion)
   const [filtro, setFiltro] = useState('ABIERTOS')
   const [vista, setVista] = useState('PLACAS')
+  const [pv, setPv] = useState(null)   // pasar a venta
   const [busy, setBusy] = useState(false)
   const cargar = useCallback(async () => { try { setLista(await fetch('/api/presupuestos', { cache: 'no-store' }).then(r => r.json())) } catch {} }, [])
   useEffect(() => { cargar() }, [cargar])
@@ -1599,6 +1600,27 @@ function TabPresupuestos() {
     const tel = String(p.telefono || '').replace(/\D/g, '')
     const txt = `Hola ${p.cliente.split(' ')[0]}! Te paso el presupuesto ${p.numero} que armamos para tu obra. Cualquier duda lo vemos por acá. ¿Lo ves y avanzamos? 🙌\nMarcos, Alucoworld`
     window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(txt), '_blank')
+  }
+  const abrirPv = p => setPv({ p, fac: '', facA: p.facturadoA || p.cliente, fecha: hoy(), modal: 'OBRA ALEJANDRO' })
+  const confirmarPv = async () => {
+    if (bloqueado()) return
+    const { p, fac, facA, fecha, modal } = pv
+    const nf = fac.trim()
+    if (!nf) return alert('Falta el número de factura (o SB-… si va sin factura).')
+    setBusy(true)
+    const tc = parseFloat(p.dolar) || 0, h = { 'Content-Type': 'application/json' }
+    let venta
+    if (esObra(p)) {
+      const c = obraCalc(p)
+      venta = { id: 'v-' + nf, fac: nf, fecha, cliente: facA, modal, estado: 'PENDIENTE', entrega: '', placas: c.neto, meca: 0, costo: (parseFloat(p.placas) || 0) * 7.5 * 20 * tc, alfredo: 0, moAlej: 0, otros: 0, flete: 0, pagadoSocio: 0, obraId: String(p.numero), presupuestoTotal: c.neto, lineas: [], ppto: p.numero, obs: 'Ppto ' + p.numero + (p.obra ? ' (' + p.obra + ')' : '') + '. Falta cargar la mano de obra del socio.' }
+    } else {
+      const c = pptoCalc(p)
+      venta = { id: 'v-' + nf, fac: nf, fecha, cliente: facA, modal: 'PLACAS', estado: 'PENDIENTE', entrega: '', placas: Math.round(c.neto), meca: 0, costo: Math.round(c.items.reduce((s, i) => s + i.placas * 7.5 * 20 * tc, 0)), alfredo: 0, moAlej: 0, otros: 0, flete: 0, pagadoSocio: 0, lineas: c.items.map(i => ({ combo: i.codigo, cant: i.placas, color: i.nombre, desc: 'ACM ' + i.nombre })), ppto: p.numero, obs: 'Ppto ' + p.numero + (facA !== p.cliente ? ' (' + p.cliente + '), facturado a ' + facA : '') + '.' }
+    }
+    await fetch('/api/ventas', { method: 'POST', headers: h, body: JSON.stringify(venta) })
+    await fetch('/api/presupuestos?id=' + p.id, { method: 'PUT', headers: h, body: JSON.stringify({ estado: 'GANADO', fac: nf, facturadoA: facA, fechaCierre: p.fechaCierre || hoy() }) })
+    setBusy(false); setPv(null); cargar()
+    alert('Venta ' + nf + ' cargada en Ventas (pendiente de cobro y entrega).')
   }
   const seg = p => { const base = p.fechaEnvio || p.fecha; return diasDesde(base) }
   const totalDe = p => presTotal(p)
@@ -1738,6 +1760,19 @@ function TabPresupuestos() {
         {!SOLO_LECTURA && <button style={S.btnPrimary} onClick={() => setF(OBRA_VACIA())}>+ Presupuesto de obra</button>}
         {['ABIERTOS', 'GANADO', 'PERDIDO', 'TODOS'].map(x => <button key={x} style={{ ...S.btnSm, ...(filtro === x ? { background: '#171D80', color: '#fff', borderColor: '#171D80' } : {}) }} onClick={() => setFiltro(x)}>{x === 'ABIERTOS' ? 'Abiertos' : x === 'GANADO' ? 'Ganados' : x === 'PERDIDO' ? 'Perdidos' : 'Todos'}</button>)}
       </div>
+      {pv && (
+        <div style={{ ...S.card, border: '1px solid #171D80' }}>
+          <div style={S.cardTitle}>Pasar a venta · Presupuesto {pv.p.numero} · {fmt(presTotal(pv.p))} c/IVA</div>
+          <div style={S.formRow}>
+            <div><div style={S.metricLabel}>N.º de factura</div><input style={S.input} value={pv.fac} onChange={e => setPv({ ...pv, fac: e.target.value })} placeholder="ej: 1394 (SB-… si no lleva factura)" /></div>
+            <div><div style={S.metricLabel}>Facturado a (razón social)</div><input style={S.input} value={pv.facA} onChange={e => setPv({ ...pv, facA: e.target.value })} /></div>
+            <div><div style={S.metricLabel}>Fecha de la factura</div><input style={S.input} type="date" value={pv.fecha} onChange={e => setPv({ ...pv, fecha: e.target.value })} /></div>
+            {esObra(pv.p) && <div><div style={S.metricLabel}>Quién la hace</div><select style={S.input} value={pv.modal} onChange={e => setPv({ ...pv, modal: e.target.value })}><option>OBRA ALEJANDRO</option><option>OBRA AGUSTIN</option></select></div>}
+          </div>
+          <div style={{ fontSize: 12, color: '#666', marginBottom: 10 }}>Se crea la venta pendiente de cobro y entrega, con el costo de las placas calculado (USD 20/m² × dólar del presupuesto).</div>
+          <div style={{ display: 'flex', gap: 8 }}><button style={S.btnPrimary} disabled={busy} onClick={confirmarPv}>Crear venta</button><button style={S.btn} onClick={() => setPv(null)}>Cancelar</button></div>
+        </div>
+      )}
       {!vis.length && <div style={S.empty}>No hay presupuestos acá todavía.</div>}
       {vis.map(p => {
         const dias = seg(p), est = p.estado || 'BORRADOR', [bg, fg] = ESTADO_PPTO[est] || ESTADO_PPTO.BORRADOR
@@ -1750,12 +1785,14 @@ function TabPresupuestos() {
               <div style={{ textAlign: 'right' }}><b>{fmt(totalDe(p))}</b> <span style={{ fontSize: 11, color: '#888' }}>c/IVA</span>
                 <div><span style={{ background: bg, color: fg, padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500 }}>{est}</span>{est === 'ENVIADO' && <span style={{ fontSize: 11, color: urg ? '#A32D2D' : '#888', marginLeft: 6 }}>{dias === 0 ? 'hoy' : 'hace ' + dias + ' d'}{urg ? ' · llamar' : ''}</span>}</div></div>
             </div>
+            {p.fac && <div style={{ fontSize: 12, color: '#27500A', marginTop: 4 }}>🧾 Facturado: fac {p.fac}{p.facturadoA && p.facturadoA !== p.cliente ? ' a ' + p.facturadoA : ''}</div>}
             {p.motivo && est === 'PERDIDO' && <div style={{ fontSize: 12, color: '#791F1F', marginTop: 4 }}>Motivo: {p.motivo}</div>}
             {!SOLO_LECTURA && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
               <button style={S.btnSm} onClick={() => compartir(p)}>📄 PDF / Compartir</button>
               {p.telefono && <button style={S.btnSm} onClick={() => whatsapp(p)}>💬 WhatsApp</button>}
               {(est === 'ENVIADO' || est === 'BORRADOR') && <button style={S.btnSm} onClick={() => put(p.id, { estado: 'GANADO', fechaCierre: hoy() })}>✅ Ganado</button>}
               {(est === 'ENVIADO' || est === 'BORRADOR') && <button style={S.btnSm} onClick={() => { const m = prompt('¿Por qué se perdió? (precio, plazo, eligió otro…)') ; if (m !== null) put(p.id, { estado: 'PERDIDO', fechaCierre: hoy(), motivo: m }) }}>❌ Perdido</button>}
+              {est === 'GANADO' && !p.fac && <button style={{ ...S.btnSm, background: '#171D80', color: '#fff', borderColor: '#171D80' }} onClick={() => abrirPv(p)}>🧾 Pasar a venta</button>}
               {(est === 'GANADO' || est === 'PERDIDO') && <button style={S.btnSm} onClick={() => put(p.id, { estado: 'ENVIADO', fechaCierre: '', motivo: '' })}>↩ Reabrir</button>}
               <button style={S.btnSm} onClick={async () => setF(esObra(p) ? { ...p, _imgs: await imgsDe(p) } : { ...p })}>✏️ Editar</button>
               <button style={S.btnSm} onClick={async () => setF({ ...p, ...(esObra(p) ? { _imgs: await imgsDe(p) } : {}), id: undefined, numero: undefined, estado: 'BORRADOR', fecha: hoy(), fechaEnvio: '', fechaCierre: '', motivo: '' })}>⧉ Duplicar</button>
