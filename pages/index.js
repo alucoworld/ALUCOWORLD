@@ -341,6 +341,7 @@ const placasDe = v => (v.lineas || []).reduce((a, l) => a + (Number(l.cant) || 0
 function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
   const meses = [...new Set(todas.map(v => (v.fecha || '').slice(0, 7)).filter(Boolean))].sort().reverse()
   const [mes, setMes] = useState('')
+  const [rem, setRem] = useState(null)
   const sel = mes && (mes === 'todos' || meses.includes(mes)) ? mes : (meses[0] || 'todos')
   const ventas = (sel === 'todos' ? todas : todas.filter(v => (v.fecha || '').startsWith(sel))).slice().sort(porFechaFac)
   const facs = new Set(ventas.map(v => String(v.fac)))
@@ -367,6 +368,7 @@ function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
           <div key={l} style={S.metric}><div style={S.metricLabel}>{l}</div><div style={{ ...S.metricVal, ...(c ? { color: c } : {}) }}>{v}</div></div>
         ))}
       </div>
+      {rem && <RemitoModal v={rem} ventas={todas} onClose={() => setRem(null)} onSave={(vv, r) => onUpdate(vv.id, { remito: r })} />}
       <div style={S.tableWrap}>
         <table style={S.table}>
           <thead><tr>{['N° FAC','FECHA','CLIENTE','MODALIDAD','ESTADO','PLACAS','S/IVA','IVA 21%','C/IVA','COBRADO','SALDO','DESPACHO',''].map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
@@ -392,7 +394,7 @@ function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
                   <td style={{ ...S.td, textAlign: 'right' }}>{fmt(cob)}</td>
                   <td style={{ ...S.td, textAlign: 'right', fontWeight: 600, color: Math.abs(saldo) < 1 ? '#3B6D11' : saldo > 0 ? '#A32D2D' : '#854F0B' }}>{fmt(saldo)}</td>
                   <td style={S.td}><DespachoCelda v={v} onUpdate={onUpdate} /></td>
-                  <td style={{ ...S.td, whiteSpace: 'nowrap' }}>{(v.lineas || []).length > 0 && <button style={{ ...S.btnSm, marginRight: 4 }} title="Remito para el depósito" onClick={() => bajarRemito(v)}>📄 Remito</button>}<button style={S.btnDanger} onClick={() => onDelete(v.id)}>×</button></td>
+                  <td style={{ ...S.td, whiteSpace: 'nowrap' }}>{(v.lineas || []).length > 0 && <button style={{ ...S.btnSm, marginRight: 4 }} title="Remito para el depósito" onClick={() => { setRem(v); window.scrollTo(0, 0) }}>📄 Remito</button>}<button style={S.btnDanger} onClick={() => onDelete(v.id)}>×</button></td>
                 </tr>
               )
             })}
@@ -1346,41 +1348,96 @@ async function logoOscuro() {
   } catch { return null }
 }
 
-async function pdfRemito(v) {
-  const { jsPDF } = await import('jspdf')
-  const d = new jsPDF({ unit: 'pt', format: 'a4' }), W = 595, M = 40
-  const lg = await logoOscuro()
-  if (lg) d.addImage(lg.url, 'PNG', M, 34, 130, 130 * lg.h / lg.w)
-  d.setTextColor(17, 18, 20); d.setFont('helvetica', 'bold'); d.setFontSize(18); d.text('REMITO DE RETIRO', W - M, 50, { align: 'right' })
-  d.setFontSize(10); d.setFont('helvetica', 'normal'); d.setTextColor(90)
-  d.text('Factura N° ' + v.fac, W - M, 68, { align: 'right' }); d.text('Fecha: ' + fmtF(v.fecha), W - M, 82, { align: 'right' })
-  d.setDrawColor(200); d.line(M, 100, W - M, 100)
-  d.setTextColor(17, 18, 20); d.setFont('helvetica', 'bold'); d.setFontSize(9); d.text('CLIENTE', M, 122)
-  d.setFont('helvetica', 'normal'); d.setFontSize(12); d.text(String(v.cliente || ''), M, 138)
-  let y = 172
-  d.setFillColor(17, 18, 20); d.rect(M, y, W - 2 * M, 22, 'F'); d.setTextColor(255); d.setFont('helvetica', 'bold'); d.setFontSize(9)
-  d.text('CÓDIGO', M + 10, y + 15); d.text('DESCRIPCIÓN', M + 120, y + 15); d.text('CANT.', W - M - 10, y + 15, { align: 'right' })
-  y += 22; d.setTextColor(17, 18, 20); d.setFont('helvetica', 'normal'); d.setFontSize(11)
-  let tot = 0
+const REM_IVA = ['Resp. Inscripto', 'Resp. Monotributo', 'Exento', 'No Responsable', 'Cons. Final']
+function remitoDetalle(v, r) {
+  const L = []
   ;(v.lineas || []).filter(l => l.combo || l.cant).forEach(l => {
-    const desc = l.color ? 'ACM ' + String(l.color).replace(/^ACM /, '') : (l.desc || COMBOS.find(c => c[0] === l.combo)?.[1] || '')
-    const n = parseFloat(l.cant) || 0; tot += n
-    d.text(String(l.combo || ''), M + 10, y + 17); d.text(desc, M + 120, y + 17, { maxWidth: 300 }); d.text(String(n), W - M - 10, y + 17, { align: 'right' })
-    y += 28; d.setDrawColor(225); d.line(M, y, W - M, y)
+    const col = l.color || (l.desc || COMBOS.find(c => c[0] === l.combo)?.[1] || '').replace(/^ACM /, '')
+    L.push((parseFloat(l.cant) || 0) + ' placas ' + col.replace(/ - /g, '/') + (r.lado ? ', cuidar lado ' + r.lado.toUpperCase() : '') + (r.sector ? ' (' + r.sector + ')' : ''))
   })
-  d.setFont('helvetica', 'bold'); d.text('TOTAL PLACAS', M + 120, y + 22); d.text(String(tot), W - M - 10, y + 22, { align: 'right' })
-  y += 50
-  if (v.obs) { d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(110); d.text('Obs: ' + String(v.obs).slice(0, 220), M, y, { maxWidth: W - 2 * M }); y += 30 }
-  d.setTextColor(17, 18, 20); d.setFont('helvetica', 'bold'); d.setFontSize(9); d.text('RETIRA', M, y + 10)
-  d.setFont('helvetica', 'normal'); d.setDrawColor(150)
-  ;[['Nombre y apellido', 0], ['DNI', 1], ['Fecha y hora de retiro', 2]].forEach(([t, i]) => { const yy = y + 40 + i * 34; d.line(M, yy, W - M, yy); d.setFontSize(8); d.setTextColor(120); d.text(t, M, yy + 11) })
-  y += 170
-  d.setDrawColor(150); d.line(M, y, M + 200, y); d.line(W - M - 200, y, W - M, y)
-  d.setFontSize(8); d.setTextColor(120); d.text('Firma de quien retira', M, y + 11); d.text('Firma y sello del depósito', W - M - 200, y + 11)
-  d.setFontSize(8); d.text('Controlar cantidad y estado de las placas al retirar. Este remito no es válido como factura.', W / 2, 800, { align: 'center' })
+  return L
+}
+async function pdfRemito(v, r = {}) {
+  const { jsPDF } = await import('jspdf')
+  const d = new jsPDF({ unit: 'pt', format: 'a4' }), k = 595.28 / 661
+  const X = n => n * k
+  const rr = (x1, y1, x2, y2, rad = 14) => d.roundedRect(X(x1), X(y1), X(x2 - x1), X(y2 - y1), rad * k, rad * k)
+  const T = (t, x, y, sz = 9, st = 'normal', al = 'left') => { d.setFont('helvetica', st); d.setFontSize(sz); d.text(String(t), X(x), X(y), { align: al }) }
+  d.setTextColor(20); d.setDrawColor(20); d.setLineWidth(0.9)
+  rr(35, 30, 627, 172); d.line(X(332), X(30), X(332), X(172))
+  try { const img = new Image(); img.src = '/logo-remito.png'; await img.decode(); d.addImage(img, 'PNG', X(58), X(42), X(230), X(48)) } catch {}
+  d.setFillColor(20); d.roundedRect(X(313), X(33), X(38), X(36), 4, 4, 'F'); d.setTextColor(255); T('R', 332, 62, 26, 'bold', 'center'); d.setTextColor(20); T('Cód. Nº91', 332, 78, 5.5, 'normal', 'center')
+  T('ACM IMPORT S.R.L.', 172, 116, 8.5, 'bold', 'center')
+  T('VUELTA DE OBLIGADO 1715 1º B', 172, 137, 7, 'normal', 'center'); T('(1426) - Cdad. Aut. de Bs. As.', 172, 149, 7, 'normal', 'center')
+  T('IVA RESPONSABLE INSCRIPTO', 172, 164, 7, 'normal', 'center')
+  T('REMITO', 389, 46, 11, 'bold'); T('Documento no Válido como factura', 448, 46, 6.5, 'bold')
+  T('Nº 00003 - ' + (r.numero || ''), 389, 76, 10)
+  const f = /^(\d{4})-(\d{2})-(\d{2})/.exec(r.fecha || v.fecha || '')
+  T('FECHA:', 389, 118, 8); d.setLineDashPattern([1, 1.5], 0); d.line(X(440), X(118), X(557), X(118)); d.setLineDashPattern([], 0)
+  T(f ? f[3] + '-' + f[2] + '-' + f[1] : '', 498, 113, 13, 'normal', 'center')
+  T('CUIT: 30-71728763-7', 389, 141, 6.8); T('ING. BRUTOS: 30-71728763-7', 389, 151, 6.8); T('INICIO DE ACT.: 24/08/21', 389, 161, 6.8)
+  rr(35, 178, 627, 252)
+  T('Señor/es:', 50, 208, 8.5); T(v.cliente || '', 128, 208, 12); T('Domicilio:', 50, 240, 8.5); T(r.domicilio || '', 128, 240, 10.5)
+  rr(35, 254, 627, 314)
+  d.setFillColor(20); d.roundedRect(X(45), X(261), X(26), X(18), 6, 6, 'F'); d.setTextColor(255); T('IVA', 58, 274, 8, 'bold', 'center'); d.setTextColor(20)
+  const op = [[84, 268, 0], [84, 283, 1], [190, 268, 2], [190, 283, 3], [293, 283, 4]]
+  const sel = Math.max(0, REM_IVA.indexOf(r.iva || 'Resp. Inscripto'))
+  const nom = ['Resp. Inscripto', 'Resp. Monotributo', 'Exento', 'No Responsable', 'Cons. Final']
+  op.forEach(([x, y, i]) => { d.setLineWidth(0.6); d.circle(X(x), X(y), X(4.5)); if (i === sel) { d.setFillColor(20); d.circle(X(x), X(y), X(2.5), 'F') }; T(nom[i], x + 11, y + 3, 7.5) })
+  d.setLineWidth(0.6); d.circle(X(293), X(268), X(4.5))
+  T('CUIT:', 378, 266, 8); T(r.cuit || '', 383, 284, 10.5)
+  d.setLineWidth(0.6); d.line(X(45), X(294), X(608), X(294))
+  T('REMITIMOS A UD(S) LO SIGUIENTE', 330, 307, 8.5, 'bold', 'center')
+  d.setLineWidth(0.9); rr(35, 318, 627, 335, 8)
+  T('Artículo', 48, 329, 7.5, 'bold'); T('Cant.', 132, 329, 7.5, 'bold'); T('DETALLE', 300, 329, 7.5, 'bold')
+  let y = 368
+  remitoDetalle(v, r).forEach(t => { T(t, 65, y, 11.5); y += 20 })
+  if (r.ref) { T(r.ref, 65, y, 8.5); y += 26 } else y += 6
+  if (r.retira) { T('RETIRA: ' + r.retira.toUpperCase() + (r.dni ? ' - DNI ' + r.dni : ''), 65, y, 11.5, 'bold'); y += 18 }
+  if (r.vehiculo) T('Vehículo: ' + r.vehiculo, 65, y, 9.5)
+  d.setLineWidth(1.1); d.line(X(35), X(803), X(627), X(803)); d.setLineWidth(0.6)
+  T('Transportista:', 38, 822, 7.5); T(r.transporta || (r.retira ? 'Retira ' + r.retira + (r.patente ? ' (' + r.patente + ')' : '') : ''), 103, 822, 9)
+  T('Recibí Conforme:', 393, 819, 7.5)
+  d.line(X(38), X(852), X(246), X(852)); d.line(X(282), X(862), X(407), X(862)); d.line(X(460), X(862), X(614), X(862))
+  T('Firma', 345, 874, 7.5, 'normal', 'center'); T('Aclaración', 537, 874, 7.5, 'normal', 'center')
+  d.setLineWidth(0.9); rr(35, 882, 627, 914, 8)
+  d.setLineWidth(0.6); d.rect(X(45), X(888), X(34), X(16)); T('D@D', 62, 898, 7, 'bold', 'center')
+  T('Imprenta: D@D Impresiones de Diego L. Tello  C.U.I.T.: 20-21470091-4', 92, 891, 5.6)
+  T('Hab. Mun. Exp.: 3568034/2018  Num.: 00003-00000151 al 00003-00000250  Fecha de Impresión: Diciembre, 2026', 92, 899, 5.6)
+  T('ORIGINAL ( Blanco ) - DUPLICADO ( Color)', 92, 907, 5.6)
+  T('CAI: 52497221656306', 606, 893, 7, 'normal', 'right'); T('Vto: 03/12/2027', 606, 908, 9, 'bold', 'right')
   return d.output('blob')
 }
-const bajarRemito = async v => { const blob = await pdfRemito(v); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Remito ' + v.fac + ' - ' + String(v.cliente || '').slice(0, 30) + '.pdf'; a.click() }
+const bajarRemito = async (v, r) => { const blob = await pdfRemito(v, r || v.remito || {}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Remito ' + String(v.cliente || '').slice(0, 30) + ' ' + (v.fac || '') + '.pdf'; a.click() }
+
+function RemitoModal({ v, ventas, onClose, onSave }) {
+  const ant = (ventas || []).filter(x => x.cliente === v.cliente && x.remito && x.id !== v.id).pop()?.remito || {}
+  const [r, setR] = useState({ fecha: v.fecha, iva: 'Resp. Inscripto', ref: 'Ref.: Factura A 0002-0000' + String(v.fac).padStart(4, '0'), domicilio: ant.domicilio, cuit: ant.cuit, ...(v.remito || {}) })
+  const set = (k, x) => setR(p => ({ ...p, [k]: x }))
+  const fld = (k, lab, ph, type) => <div style={{ marginBottom: 8 }}><div style={S.metricLabel}>{lab}</div><input style={S.input} type={type || 'text'} value={r[k] || ''} placeholder={ph || ''} onChange={e => set(k, e.target.value)} /></div>
+  return (
+    <div style={{ ...S.card, border: '1px solid #171D80' }}>
+      <div style={S.cardTitle}>Remito · {v.cliente} · fac {v.fac}</div>
+      <div style={{ fontSize: 12, color: '#666', marginBottom: 8 }}>{remitoDetalle(v, r).join(' · ') || 'Esta venta no tiene placas cargadas.'}</div>
+      {fld('numero', 'N.º de remito (el que está impreso en la hoja)', '00000151')}
+      {fld('fecha', 'Fecha', '', 'date')}
+      {fld('domicilio', 'Domicilio del cliente', 'Av. Belgrano 2280, CABA')}
+      {fld('cuit', 'CUIT del cliente', '30-00000000-0')}
+      <div style={{ marginBottom: 8 }}><div style={S.metricLabel}>Condición de IVA</div><select style={S.input} value={r.iva} onChange={e => set('iva', e.target.value)}>{REM_IVA.map(o => <option key={o}>{o}</option>)}</select></div>
+      {fld('lado', 'Cuidar lado (color)', 'Azul')}
+      {fld('sector', 'Sector del depósito', 'Sector B1')}
+      {fld('ref', 'Referencia', 'Ref.: Factura A 0002-… / Orden de compra …')}
+      {fld('retira', 'Retira (nombre y apellido)', 'Morassi Nahuel')}
+      {fld('dni', 'DNI', '40.252.087')}
+      {fld('vehiculo', 'Vehículo', 'Iveco Tector')}
+      {fld('patente', 'Patente', 'AI484RH')}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button style={S.btnPrimary} onClick={async () => { const x = { ...r, vehiculo: r.vehiculo && r.patente ? r.vehiculo + ' - Patente ' + r.patente : r.vehiculo }; await onSave(v, r); bajarRemito(v, x) }}>Guardar y bajar PDF</button>
+        <button style={S.btn} onClick={onClose}>Cerrar</button>
+      </div>
+    </div>
+  )
+}
 
 async function pdfPresupuesto(p) {
   const { jsPDF } = await import('jspdf')
@@ -1607,6 +1664,8 @@ function TabPresupuestos() {
   const [filtro, setFiltro] = useState('ABIERTOS')
   const [vista, setVista] = useState('PLACAS')
   const [pv, setPv] = useState(null)   // pasar a venta
+  const [remV, setRemV] = useState(null)
+  const [todasV, setTodasV] = useState([])
   const [busy, setBusy] = useState(false)
   const cargar = useCallback(async () => { try { setLista(await fetch('/api/presupuestos', { cache: 'no-store' }).then(r => r.json())) } catch {} }, [])
   useEffect(() => { cargar() }, [cargar])
@@ -1796,6 +1855,7 @@ function TabPresupuestos() {
         {!SOLO_LECTURA && <button style={S.btnPrimary} onClick={() => setF(OBRA_VACIA())}>+ Presupuesto de obra</button>}
         {['ABIERTOS', 'GANADO', 'PERDIDO', 'TODOS'].map(x => <button key={x} style={{ ...S.btnSm, ...(filtro === x ? { background: '#171D80', color: '#fff', borderColor: '#171D80' } : {}) }} onClick={() => setFiltro(x)}>{x === 'ABIERTOS' ? 'Abiertos' : x === 'GANADO' ? 'Ganados' : x === 'PERDIDO' ? 'Perdidos' : 'Todos'}</button>)}
       </div>
+      {remV && <RemitoModal v={remV} ventas={todasV} onClose={() => setRemV(null)} onSave={(vv, r) => apiPut('/api/ventas', vv.id, { remito: r }, '/api/ventas')} />}
       {pv && (
         <div style={{ ...S.card, border: '1px solid #171D80' }}>
           <div style={S.cardTitle}>Pasar a venta · Presupuesto {pv.p.numero} · {fmt(presTotal(pv.p))} c/IVA</div>
@@ -1828,7 +1888,7 @@ function TabPresupuestos() {
               {p.telefono && <button style={S.btnSm} onClick={() => whatsapp(p)}>💬 WhatsApp</button>}
               {(est === 'ENVIADO' || est === 'BORRADOR') && <button style={S.btnSm} onClick={() => put(p.id, { estado: 'GANADO', fechaCierre: hoy() })}>✅ Ganado</button>}
               {(est === 'ENVIADO' || est === 'BORRADOR') && <button style={S.btnSm} onClick={() => { const m = prompt('¿Por qué se perdió? (precio, plazo, eligió otro…)') ; if (m !== null) put(p.id, { estado: 'PERDIDO', fechaCierre: hoy(), motivo: m }) }}>❌ Perdido</button>}
-              {p.fac && <button style={S.btnSm} onClick={async () => { const vs = await fetch('/api/ventas').then(r => r.json()); const v = vs.find(x => String(x.fac) === String(p.fac)); if (v && (v.lineas || []).length) bajarRemito(v); else alert('La venta ' + p.fac + ' no tiene placas cargadas.') }}>📄 Remito</button>}
+              {p.fac && <button style={S.btnSm} onClick={async () => { const vs = await fetch('/api/ventas').then(r => r.json()); const v = vs.find(x => String(x.fac) === String(p.fac)); if (v && (v.lineas || []).length) { setTodasV(vs); setRemV(v); window.scrollTo(0, 0) } else alert('La venta ' + p.fac + ' no tiene placas cargadas.') }}>📄 Remito</button>}
               {est === 'GANADO' && !p.fac && <button style={{ ...S.btnSm, background: '#171D80', color: '#fff', borderColor: '#171D80' }} onClick={() => abrirPv(p)}>🧾 Pasar a venta</button>}
               {(est === 'GANADO' || est === 'PERDIDO') && <button style={S.btnSm} onClick={() => put(p.id, { estado: 'ENVIADO', fechaCierre: '', motivo: '' })}>↩ Reabrir</button>}
               <button style={S.btnSm} onClick={async () => setF(esObra(p) ? { ...p, _imgs: await imgsDe(p) } : { ...p })}>✏️ Editar</button>
