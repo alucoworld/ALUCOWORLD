@@ -705,7 +705,7 @@ const nomIng = cod => cod.split(/[-+]/).map(c => (ING_NOM[c] ? c + ' ' + ING_NOM
 function PedidoBorrador({ nombre }) {
   const [p, setP] = useState(null)
   const [msg, setMsg] = useState('')
-  useEffect(() => { fetch('/api/pedido-borrador', { cache: 'no-store' }).then(r => r.json()).then(d => setP(d || { cont: nombre, lineas: [['1008002-1006001', 290], ['1008002-1008014', 90], ['1006015-201235', 70]] })).catch(() => {}) }, [nombre])
+  useEffect(() => { fetch('/api/pedido-borrador', { cache: 'no-store' }).then(r => r.json()).then(d => setP(d || { cont: nombre, lineas: [['1008002-1006001', 290], ['1008002-1008014', 90]] })).catch(() => {}) }, [nombre])
   if (!p) return null
   const tot = p.lineas.reduce((a, l) => a + (parseFloat(l[1]) || 0), 0)
   const set = (i, k, v) => setP({ ...p, lineas: p.lineas.map((l, j) => j === i ? (k === 0 ? [v, l[1]] : [l[0], v]) : l) })
