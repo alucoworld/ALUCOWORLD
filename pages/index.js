@@ -38,6 +38,7 @@ const COMBOS = COMBOS_BASE.map(c => [c[0], c[1], c[2] + ingDe(c[0])])
 const COLORES = ["Blanco","Naranja","Madera Clara","Azul","Verde","Amarillo","Oak","Bronze","Silver","Grafito","Negro","Brush","Silver Mate","Oro","Rojo","Mirror"]
 const TABS = ["Ventas","+ Nueva","Cobros","Stock","Despacho","Clientes","Socios","Estadísticas","Importar","Dashboard","Obras","Presupuestos","Rentabilidad"]
 const ORDEN_TABS = [9,0,1,11,12,10,2,3,4,5,6,7,8]
+const GRUPOS = [['🏠 Inicio', [9]], ['Ventas', [0,1,11,5]], ['Cobros', [2]], ['Stock', [3,4]], ['Obras', [10,6]], ['Análisis', [12,7]], ['Importar', [8]]]
 
 const fmt = n => '$' + Math.round(n || 0).toLocaleString('es-AR')
 const hoy = () => new Date().toISOString().split('T')[0]
@@ -177,11 +178,27 @@ export default function App() {
         </div>
       </div>
       {soloLectura && <div style={{ background: '#fff3cd', color: '#7a5b00', fontSize: 13, textAlign: 'center', padding: '6px 10px', borderBottom: '1px solid #f0dc9a' }}>👁 Acceso de solo lectura: podés ver todo, pero no cargar ni modificar.</div>}
-      <div style={S.tabs}>
-        {ORDEN_TABS.filter(i => !(soloLectura && (i === 1 || i === 8))).map(i => [TABS[i], i]).map(([t, i]) => (
-          <button key={i} onClick={() => setTab(i)} style={{ ...S.tab, ...(tab === i ? S.tabActive : {}) }}>{t}</button>
-        ))}
-      </div>
+      {(() => {
+        const ok = i => !(soloLectura && (i === 1 || i === 8))
+        const grupos = GRUPOS.map(([n, ids]) => [n, ids.filter(ok)]).filter(([, ids]) => ids.length)
+        const g = grupos.find(([, ids]) => ids.includes(tab)) || grupos[0]
+        return (
+          <div style={{ position: 'sticky', top: 48, zIndex: 99, background: '#fff' }}>
+            <div style={{ ...S.tabs, position: 'static' }}>
+              {grupos.map(([n, ids]) => (
+                <button key={n} onClick={() => setTab(g[0] === n ? tab : ids[0])} style={{ ...S.tab, fontWeight: 600, ...(g[0] === n ? S.tabActive : {}) }}>{n}</button>
+              ))}
+            </div>
+            {g[1].length > 1 && (
+              <div style={{ display: 'flex', gap: 6, padding: '8px 10px', overflowX: 'auto', background: '#f4f5fb', borderBottom: '1px solid #e5e7eb' }}>
+                {g[1].map(i => (
+                  <button key={i} onClick={() => setTab(i)} style={{ padding: '6px 12px', borderRadius: 16, border: '1px solid ' + (tab === i ? '#171D80' : '#d6d8e6'), background: tab === i ? '#171D80' : '#fff', color: tab === i ? '#fff' : '#444', fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}>{TABS[i]}</button>
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })()}
       <div style={S.content}>
         {tab === 11 && <TabPresupuestos />}
         {tab === 12 && <TabRentabilidad ventas={ventas} />}
