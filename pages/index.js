@@ -1326,6 +1326,7 @@ const hexDe = cod => String(cod || '').split(/[-+]/).map(p => HEX_COD[p.trim()] 
 const rgbDe = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
 const PPTO_TC = 1655
 const PPTO_PAGO = 'Contado · Transferencia · Echeq al día'
+const costoPlaca = (nombre, cod) => /madera|camelia|brush/i.test((nombre || '') + ' ' + (cod || '')) ? 22 : 20   // USD/m2: Madera Clara y Silver Brush cuestan 10% mas
 const pptoCalc = p => {
   const dolar = parseFloat(p.dolar) || 0
   const items = (p.items || []).map(it => {
@@ -1841,7 +1842,7 @@ function TabPresupuestos() {
       venta = { id: 'v-' + nf, fac: nf, fecha, cliente: facA, modal, estado: 'PENDIENTE', entrega: '', placas: c.neto, meca: 0, costo: (parseFloat(p.placas) || 0) * 7.5 * 20 * tc, alfredo: 0, moAlej: 0, otros: 0, flete: 0, pagadoSocio: 0, obraId: String(p.numero), presupuestoTotal: c.neto, lineas: [], ppto: p.numero, obs: 'Ppto ' + p.numero + (p.obra ? ' (' + p.obra + ')' : '') + '. Falta cargar la mano de obra del socio.' }
     } else {
       const c = pptoCalc(p)
-      venta = { id: 'v-' + nf, fac: nf, fecha, cliente: facA, modal: 'PLACAS', estado: 'PENDIENTE', entrega: '', placas: Math.round(c.neto), meca: 0, costo: Math.round(c.items.reduce((s, i) => s + i.placas * 7.5 * 20 * tc, 0)), alfredo: 0, moAlej: 0, otros: 0, flete: 0, pagadoSocio: 0, lineas: c.items.map(i => ({ combo: i.codigo, cant: i.placas, color: i.nombre, desc: 'ACM ' + i.nombre })), ppto: p.numero, obs: 'Ppto ' + p.numero + (facA !== p.cliente ? ' (' + p.cliente + '), facturado a ' + facA : '') + '.' }
+      venta = { id: 'v-' + nf, fac: nf, fecha, cliente: facA, modal: 'PLACAS', estado: 'PENDIENTE', entrega: '', placas: Math.round(c.neto), meca: 0, costo: Math.round(c.items.reduce((s, i) => s + i.placas * 7.5 * costoPlaca(i.nombre, i.codigo) * tc, 0)), alfredo: 0, moAlej: 0, otros: 0, flete: 0, pagadoSocio: 0, lineas: c.items.map(i => ({ combo: i.codigo, cant: i.placas, color: i.nombre, desc: 'ACM ' + i.nombre })), ppto: p.numero, obs: 'Ppto ' + p.numero + (facA !== p.cliente ? ' (' + p.cliente + '), facturado a ' + facA : '') + '.' }
     }
     await fetch('/api/ventas', { method: 'POST', headers: h, body: JSON.stringify(venta) })
     await fetch('/api/presupuestos?id=' + p.id, { method: 'PUT', headers: h, body: JSON.stringify({ estado: 'GANADO', fac: nf, facturadoA: facA, fechaCierre: p.fechaCierre || hoy() }) })
