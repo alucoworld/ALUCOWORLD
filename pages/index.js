@@ -366,7 +366,19 @@ function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
   const [mes, setMes] = useState('')
   const [rem, setRem] = useState(null)
   const sel = mes && (mes === 'todos' || meses.includes(mes)) ? mes : (meses[0] || 'todos')
-  const ventas = (sel === 'todos' ? todas : todas.filter(v => (v.fecha || '').startsWith(sel))).slice().sort(porFechaFac)
+  const [fp, setFp] = useState('')   // '' | SALDO | RETIRO
+  const saldoV = v => civaDe(v) - cobPara(v.fac, todosCobros)
+  const porCobrar = v => !v.sinGanancia && saldoV(v) > 1
+  const porRetirar = v => !v.entrega && (v.lineas || []).length > 0 && (v.fecha || '') >= STOCK_FECHA && !/OBRA/.test(v.modal || '')
+  const nSaldo = todas.filter(porCobrar).length, nRet = todas.filter(porRetirar).length
+  const ventas = (fp === 'SALDO' ? todas.filter(porCobrar) : fp === 'RETIRO' ? todas.filter(porRetirar) : sel === 'todos' ? todas : todas.filter(v => (v.fecha || '').startsWith(sel))).slice().sort(porFechaFac)
+  const recordar = v => {
+    const nom = String(v.cliente || '').split(' ')[0]
+    const txt = fp === 'RETIRO'
+      ? `Hola ${nom}! ¿Cómo andás? Te escribo por tu pedido de la factura ${v.fac}: ya lo tenemos listo para retirar. ¿Qué día te queda bien para coordinar el retiro? Gracias 🙌\nMarcos, Alucoworld`
+      : `Hola ${nom}! ¿Cómo andás? Te escribo por la factura ${v.fac} del ${fmtF(v.fecha)}: queda un saldo de ${fmt(saldoV(v))}. ¿Me confirmás cuándo lo podés abonar? Cualquier cosa lo vemos. Gracias 🙌\nMarcos, Alucoworld`
+    window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank')
+  }
   const facs = new Set(ventas.map(v => String(v.fac)))
   const cobros = sel === 'todos' ? todosCobros : todosCobros.filter(c => facs.has(String(c.fac)))
   const tS = ventas.reduce((s, v) => s + sivaDe(v), 0)
@@ -383,6 +395,9 @@ function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
       <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 10 }}>
         {meses.map(m => chip(m, todas.filter(v => (v.fecha || '').startsWith(m)).length + ' · ' + plMes(m) + ' pl.'))}
         {chip('todos', todas.length + ' · ' + todas.reduce((s, v) => s + placasDe(v), 0) + ' pl.')}
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+        {[['', 'Por mes'], ['SALDO', '💰 Me deben · ' + nSaldo], ['RETIRO', '📦 Por retirar · ' + nRet]].map(([k, t]) => <button key={k} style={{ ...S.btnSm, ...(fp === k ? { background: '#171D80', color: '#fff', borderColor: '#171D80' } : {}) }} onClick={() => setFp(k)}>{t}</button>)}
       </div>
       <div style={S.metrics}>
         {[['Placas vendidas', tPl.toLocaleString('es-AR')], ['Total s/IVA', fmt(tS)], ['Total c/IVA', fmt(tC)], ['Cobrado', fmt(tCob)],
@@ -418,7 +433,7 @@ function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
                   <td style={{ ...S.td, textAlign: 'right' }}>{fmt(cob)}</td>
                   <td style={{ ...S.td, textAlign: 'right', fontWeight: 600, color: Math.abs(saldo) < 1 ? '#3B6D11' : saldo > 0 ? '#A32D2D' : '#854F0B' }}>{fmt(saldo)}</td>
                   <td style={S.td}><DespachoCelda v={v} onUpdate={onUpdate} /></td>
-                  <td style={{ ...S.td, whiteSpace: 'nowrap' }}><span style={{ marginRight: 4 }}><FacturaPdfBtn fac={v.fac} /></span>{(v.lineas || []).length > 0 && <button style={{ ...S.btnSm, marginRight: 4 }} title="Remito para el depósito" onClick={() => { setRem(v); window.scrollTo(0, 0) }}>📄 Remito</button>}<button style={S.btnDanger} onClick={() => onDelete(v.id)}>×</button></td>
+                  <td style={{ ...S.td, whiteSpace: 'nowrap' }}>{fp && !SOLO_LECTURA && <button style={{ ...S.btnSm, marginRight: 4 }} onClick={() => recordar(v)}>💬 Recordar</button>}<span style={{ marginRight: 4 }}><FacturaPdfBtn fac={v.fac} /></span>{(v.lineas || []).length > 0 && <button style={{ ...S.btnSm, marginRight: 4 }} title="Remito para el depósito" onClick={() => { setRem(v); window.scrollTo(0, 0) }}>📄 Remito</button>}<button style={S.btnDanger} onClick={() => onDelete(v.id)}>×</button></td>
                 </tr>
               )
             })}
@@ -1354,11 +1369,13 @@ function RankingClientes({ ventas }) {
   const mapa = {}
   ventas.forEach(v => {
     const k = (v.cliente || '').trim(); if (!k || !v.fecha) return
-    const m = mapa[k] || (mapa[k] = { n: 0, siva: 0, ult: '' })
-    m.n++; m.siva += sivaDe(v); if (v.fecha > m.ult) m.ult = v.fecha
+    const m = mapa[k] || (mapa[k] = { n: 0, siva: 0, ult: '', ini: v.fecha, prim: v.fecha })
+    m.n++; m.siva += sivaDe(v); if (v.fecha > m.ult) m.ult = v.fecha; if (v.fecha < m.prim) m.prim = v.fecha
   })
-  const filas = Object.entries(mapa).map(([c, m]) => ({ c, ...m, dias: diasDesde(m.ult), ticket: m.siva / m.n }))
-    .map(r => ({ ...r, est: r.dias <= 60 ? 'ACTIVO' : r.dias <= 180 ? 'REACTIVAR' : 'DORMIDO' }))
+  // ritmo propio: dias promedio entre compras (si tiene 3+ compras); si la ultima compra supera 1,5x su ritmo => toca escribirle
+  const ritmoDe = m => m.n >= 3 ? Math.max(15, Math.round((Date.parse(m.ult) - Date.parse(m.prim)) / 86400000 / (m.n - 1))) : null
+  const filas = Object.entries(mapa).map(([c, m]) => ({ c, ...m, dias: diasDesde(m.ult), ticket: m.siva / m.n, ritmo: ritmoDe(m) }))
+    .map(r => ({ ...r, est: r.dias > 180 ? 'DORMIDO' : (r.ritmo ? r.dias > r.ritmo * 1.5 : r.dias > 60) ? 'REACTIVAR' : 'ACTIVO' }))
     .sort((a, b) => b.siva - a.siva)
   const total = filas.reduce((s, r) => s + r.siva, 0)
   const cnt = e => filas.filter(r => r.est === e).length
@@ -1370,8 +1387,8 @@ function RankingClientes({ ventas }) {
     <div>
       <div style={S.metrics}>
         <div style={S.metric}><div style={S.metricLabel}>Clientes</div><div style={S.metricVal}>{filas.length}</div></div>
-        <div style={S.metric}><div style={S.metricLabel}>Activos (60 d)</div><div style={{ ...S.metricVal, color: '#3B6D11' }}>{cnt('ACTIVO')}</div></div>
-        <div style={{ ...S.metric, background: '#FAEEDA' }}><div style={S.metricLabel}>Para reactivar</div><div style={S.metricVal}>{cnt('REACTIVAR')}</div><div style={{ fontSize: 11, color: '#888' }}>60 a 180 días</div></div>
+        <div style={S.metric}><div style={S.metricLabel}>Activos</div><div style={{ ...S.metricVal, color: '#3B6D11' }}>{cnt('ACTIVO')}</div></div>
+        <div style={{ ...S.metric, background: '#FAEEDA' }}><div style={S.metricLabel}>Para reactivar</div><div style={S.metricVal}>{cnt('REACTIVAR')}</div><div style={{ fontSize: 11, color: '#888' }}>pasaron su ritmo de compra</div></div>
         <div style={S.metric}><div style={S.metricLabel}>Dormidos</div><div style={S.metricVal}>{cnt('DORMIDO')}</div><div style={{ fontSize: 11, color: '#888' }}>+180 días</div></div>
         <div style={S.metric}><div style={S.metricLabel}>80% de la facturación</div><div style={S.metricVal}>{top}</div><div style={{ fontSize: 11, color: '#888' }}>clientes</div></div>
       </div>
@@ -1380,9 +1397,9 @@ function RankingClientes({ ventas }) {
       </div>
       <div style={S.tableWrap}>
         <table style={S.table}>
-          <thead><tr>{['#', 'CLIENTE', 'COMPRAS', 'S/IVA TOTAL', 'TICKET PROM.', 'ÚLTIMA COMPRA', 'ESTADO'].map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <thead><tr>{['#', 'CLIENTE', 'COMPRAS', 'S/IVA TOTAL', 'TICKET PROM.', 'ÚLTIMA COMPRA', 'ESTADO', ''].map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
           <tbody>
-            {!lista.length && <tr><td colSpan={7} style={S.empty}>Sin clientes.</td></tr>}
+            {!lista.length && <tr><td colSpan={8} style={S.empty}>Sin clientes.</td></tr>}
             {lista.map((r, i) => (
               <tr key={r.c} style={i % 2 ? { background: '#fafafa' } : {}}>
                 <td style={S.td}>{filas.indexOf(r) + 1}</td>
@@ -1390,8 +1407,9 @@ function RankingClientes({ ventas }) {
                 <td style={{ ...S.td, textAlign: 'right' }}>{r.n}</td>
                 <td style={{ ...S.td, textAlign: 'right' }}>{fmt(r.siva)}</td>
                 <td style={{ ...S.td, textAlign: 'right' }}>{fmt(r.ticket)}</td>
-                <td style={S.td}>{fmtF(r.ult)} <span style={{ color: '#888', fontSize: 11 }}>({r.dias} d)</span></td>
+                <td style={S.td}>{fmtF(r.ult)} <span style={{ color: '#888', fontSize: 11 }}>({r.dias} d{r.ritmo ? ' · compra cada ~' + r.ritmo : ''})</span></td>
                 <td style={S.td}><span style={bdg[r.est]}>{r.est === 'ACTIVO' ? 'Activo' : r.est === 'REACTIVAR' ? 'Reactivar' : 'Dormido'}</span></td>
+                <td style={S.td}>{r.est !== 'ACTIVO' && !SOLO_LECTURA && <button style={S.btnSm} onClick={() => window.open('https://wa.me/?text=' + encodeURIComponent(`Hola ${r.c.split(' ')[0]}! ¿Cómo andás? Hace un tiempo que no hablamos y quería saber cómo vienen tus proyectos. Tenemos stock de los colores clásicos (Silver, Negro, Blanco, Grafito) y nuevos ingresos en camino. ¿Tenés algo para cotizar? Te armo el presupuesto hoy mismo 🙌\nMarcos, Alucoworld`), '_blank')}>💬 Escribir</button>}</td>
               </tr>
             ))}
           </tbody>
@@ -2066,7 +2084,11 @@ function TabPresupuestos() {
   }
   const whatsapp = p => {
     const tel = String(p.telefono || '').replace(/\D/g, '')
-    const txt = `Hola ${p.cliente.split(' ')[0]}! Te paso el presupuesto ${p.numero} que armamos para tu obra. Cualquier duda lo vemos por acá. ¿Lo ves y avanzamos? 🙌\nMarcos, Alucoworld`
+    const nom = p.cliente.split(' ')[0]
+    const txt = p.estado === 'ENVIADO'
+      ? `Hola ${nom}! ¿Cómo andás? Te escribo por el presupuesto ${p.numero}${p.obra ? ' (' + p.obra + ')' : ''} que te pasé hace unos días. ¿Pudiste verlo? Si querés ajustamos cantidades o colores, o lo vemos por llamada. Quedo atento 🙌\nMarcos, Alucoworld`
+      : `Hola ${nom}! Te paso el presupuesto ${p.numero} que armamos para tu obra. Cualquier duda lo vemos por acá. ¿Lo ves y avanzamos? 🙌\nMarcos, Alucoworld`
+    if (p.estado === 'ENVIADO') put(p.id, { ultSeg: hoy() })
     window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(txt), '_blank')
   }
   const abrirPv = p => setPv({ p, fac: '', facA: p.facturadoA || p.cliente, fecha: hoy(), modal: 'OBRA ALEJANDRO' })
@@ -2090,13 +2112,13 @@ function TabPresupuestos() {
     setBusy(false); setPv(null); cargar()
     alert('Venta ' + nf + ' cargada en Ventas (pendiente de cobro y entrega).')
   }
-  const seg = p => { const base = p.fechaEnvio || p.fecha; return diasDesde(base) }
+  const seg = p => diasDesde(p.ultSeg || p.fechaEnvio || p.fecha)
   const totalDe = p => presTotal(p)
   const base = lista.filter(p => vista === 'TODOS' || (vista === 'OBRA') === esObra(p))
   const cuenta = t => lista.filter(p => (t === 'OBRA') === esObra(p)).length
   const abiertos = base.filter(p => p.estado === 'ENVIADO')
   const ganados = base.filter(p => p.estado === 'GANADO'), perdidos = base.filter(p => p.estado === 'PERDIDO')
-  const llamar = abiertos.filter(p => seg(p) >= 2)
+  const llamar = abiertos.filter(p => seg(p) >= 10)
   const tasa = ganados.length + perdidos.length ? Math.round(100 * ganados.length / (ganados.length + perdidos.length)) : null
   const vis = base.filter(p => filtro === 'TODOS' ? true : filtro === 'ABIERTOS' ? (p.estado === 'ENVIADO' || p.estado === 'BORRADOR' || !p.estado) : p.estado === filtro)
     .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || String(b.numero).localeCompare(String(a.numero)))
@@ -2218,7 +2240,7 @@ function TabPresupuestos() {
       </div>
       <div style={S.metrics}>
         <div style={S.metric}><div style={S.metricLabel}>Abiertos</div><div style={S.metricVal}>{abiertos.length}</div><div style={{ fontSize: 11, color: '#888' }}>{fmt(abiertos.reduce((s, p) => s + totalDe(p), 0))}</div></div>
-        <div style={{ ...S.metric, background: llamar.length ? '#FAEEDA' : '#f5f5f5' }}><div style={S.metricLabel}>Para llamar hoy</div><div style={S.metricVal}>{llamar.length}</div><div style={{ fontSize: 11, color: '#888' }}>2+ días sin respuesta</div></div>
+        <div style={{ ...S.metric, background: llamar.length ? '#FAEEDA' : '#f5f5f5' }}><div style={S.metricLabel}>Para seguir hoy</div><div style={S.metricVal}>{llamar.length}</div><div style={{ fontSize: 11, color: '#888' }}>10+ días sin respuesta</div></div>
         <div style={S.metric}><div style={S.metricLabel}>Ganados</div><div style={{ ...S.metricVal, color: '#3B6D11' }}>{ganados.length}</div><div style={{ fontSize: 11, color: '#888' }}>{fmt(ganados.reduce((s, p) => s + totalDe(p), 0))}</div></div>
         <div style={S.metric}><div style={S.metricLabel}>Ticket ganado prom.</div><div style={S.metricVal}>{ganados.length ? fmt(ganados.reduce((s, p) => s + totalDe(p), 0) / ganados.length) : '-'}</div></div>
         <div style={S.metric}><div style={S.metricLabel}>Tasa de cierre</div><div style={S.metricVal}>{tasa === null ? '-' : tasa + '%'}</div></div>
@@ -2245,14 +2267,14 @@ function TabPresupuestos() {
       {!vis.length && <div style={S.empty}>No hay presupuestos acá todavía.</div>}
       {vis.map(p => {
         const dias = seg(p), est = p.estado || 'BORRADOR', [bg, fg] = ESTADO_PPTO[est] || ESTADO_PPTO.BORRADOR
-        const urg = est === 'ENVIADO' && dias >= 2
+        const urg = est === 'ENVIADO' && dias >= 10
         return (
-          <div key={p.id} style={{ ...S.card, borderLeft: urg ? '4px solid ' + (dias >= 7 ? '#E24B4A' : '#EF9F27') : undefined }}>
+          <div key={p.id} style={{ ...S.card, borderLeft: urg ? '4px solid ' + (dias >= 20 ? '#E24B4A' : '#EF9F27') : undefined }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
               <div><b>{p.cliente}</b> <span style={{ color: '#888', fontSize: 12 }}>· {p.numero} · {fmtF(p.fecha)}</span>
                 <div style={{ fontSize: 12, color: '#666', marginTop: 2 }}>{esObra(p) ? 'OBRA · ' + (p.obra || p.ubicacion || '') + (parseFloat(p.m2) ? ' · ' + p.m2 + ' m²' : '') : (p.items || []).map(i => i.placas + ' ' + i.nombre).join(' + ')}{p.telefono ? ' · ' + p.telefono : ''}</div></div>
               <div style={{ textAlign: 'right' }}><b>{fmt(totalDe(p))}</b> <span style={{ fontSize: 11, color: '#888' }}>c/IVA</span>
-                <div><span style={{ background: bg, color: fg, padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500 }}>{est}</span>{est === 'ENVIADO' && <span style={{ fontSize: 11, color: urg ? '#A32D2D' : '#888', marginLeft: 6 }}>{dias === 0 ? 'hoy' : 'hace ' + dias + ' d'}{urg ? ' · llamar' : ''}</span>}</div></div>
+                <div><span style={{ background: bg, color: fg, padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500 }}>{est}</span>{est === 'ENVIADO' && <span style={{ fontSize: 11, color: urg ? '#A32D2D' : '#888', marginLeft: 6 }}>{dias === 0 ? 'hoy' : 'hace ' + dias + ' d'}{urg ? ' · hacer seguimiento' : ''}</span>}</div></div>
             </div>
             {p.fac && (() => {
               const v = vtas.find(x => String(x.fac) === String(p.fac))
@@ -2269,7 +2291,7 @@ function TabPresupuestos() {
             {p.motivo && est === 'PERDIDO' && <div style={{ fontSize: 12, color: '#791F1F', marginTop: 4 }}>Motivo: {p.motivo}</div>}
             {!SOLO_LECTURA && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
               <button style={S.btnSm} onClick={() => compartir(p)}>📄 PDF / Compartir</button>
-              {p.telefono && <button style={S.btnSm} onClick={() => whatsapp(p)}>💬 WhatsApp</button>}
+              {(p.telefono || est === 'ENVIADO') && <button style={S.btnSm} onClick={() => whatsapp(p)}>💬 {est === 'ENVIADO' ? 'Seguimiento WhatsApp' : 'WhatsApp'}</button>}
               {(est === 'ENVIADO' || est === 'BORRADOR') && <button style={S.btnSm} onClick={() => put(p.id, { estado: 'GANADO', fechaCierre: hoy() })}>✅ Ganado</button>}
               {(est === 'ENVIADO' || est === 'BORRADOR') && <button style={S.btnSm} onClick={() => { const m = prompt('¿Por qué se perdió? (precio, plazo, eligió otro…)') ; if (m !== null) put(p.id, { estado: 'PERDIDO', fechaCierre: hoy(), motivo: m }) }}>❌ Perdido</button>}
               {p.fac && <FacturaPdfBtn fac={p.fac} />}
