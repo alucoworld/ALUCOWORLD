@@ -368,7 +368,7 @@ function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
   const sel = mes && (mes === 'todos' || meses.includes(mes)) ? mes : (meses[0] || 'todos')
   const [fp, setFp] = useState('')   // '' | SALDO | RETIRO
   const saldoV = v => civaDe(v) - cobPara(v.fac, todosCobros)
-  const porCobrar = v => !v.sinGanancia && saldoV(v) > 1
+  const porCobrar = v => !v.sinGanancia && !/COBRADO/.test(estadoVisible(v, todosCobros) || '') && saldoV(v) > 1
   const porRetirar = v => !v.entrega && (v.lineas || []).length > 0 && (v.fecha || '') >= STOCK_FECHA && !/OBRA/.test(v.modal || '')
   const nSaldo = todas.filter(porCobrar).length, nRet = todas.filter(porRetirar).length
   const ventas = (fp === 'SALDO' ? todas.filter(porCobrar) : fp === 'RETIRO' ? todas.filter(porRetirar) : sel === 'todos' ? todas : todas.filter(v => (v.fecha || '').startsWith(sel))).slice().sort(porFechaFac)
