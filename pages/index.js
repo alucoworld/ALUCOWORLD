@@ -1739,7 +1739,7 @@ function TabRentabilidad({ ventas }) {
   const base = v => (v.placas || 0) + (v.meca || 0)
   const kObra = v => v.obraId || ((/Ppto (\d+)/.exec(v.obs || '') || [])[1]) || ''
   const obrasConCosto = new Set(ventas.filter(v => v.costo > 0 && kObra(v)).map(kObra))
-  const tieneCosto = v => v.costo > 0 || (kObra(v) && obrasConCosto.has(kObra(v)))
+  const tieneCosto = v => v.costo > 0 || v.costoCero || (kObra(v) && obrasConCosto.has(kObra(v)))
   const conCosto = vs.filter(tieneCosto), sinCosto = vs.filter(v => !tieneCosto(v))
   const fact = conCosto.reduce((a, v) => a + base(v), 0), gan = conCosto.reduce((a, v) => a + gananciaDe(v), 0)
   const pl = conCosto.reduce((a, v) => a + placasDe(v), 0)
