@@ -1012,9 +1012,95 @@ function TabObras(props) {
   return (
     <div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-        {[['obras', 'Obras'], ['ale', 'Cuenta Alejandro']].map(([k, t]) => <button key={k} onClick={() => setVista(k)} style={{ ...S.btnSm, padding: '6px 14px', ...(vista === k ? { background: '#171D80', color: '#fff' } : {}) }}>{t}</button>)}
+        {[['obras', 'Obras'], ['ppto', 'Utilidad por presupuesto'], ['ale', 'Cuenta Alejandro']].map(([k, t]) => <button key={k} onClick={() => setVista(k)} style={{ ...S.btnSm, padding: '6px 14px', ...(vista === k ? { background: '#171D80', color: '#fff' } : {}) }}>{t}</button>)}
       </div>
-      {vista === 'obras' ? <TabObrasLista {...props} /> : <CuentaAlejandro ventas={props.ventas} />}
+      {vista === 'obras' ? <TabObrasLista {...props} /> : vista === 'ppto' ? <ObrasPorPresupuesto {...props} /> : <CuentaAlejandro ventas={props.ventas} />}
+    </div>
+  )
+}
+
+function ObrasPorPresupuesto({ ventas, cobros, onUpdate }) {
+  const [lista, setLista] = useState([])
+  const [form, setForm] = useState(null)
+  const [abierta, setAbierta] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const cargar = useCallback(async () => { try { setLista(await fetch('/api/obras-ppto', { cache: 'no-store' }).then(r => r.json())) } catch {} }, [])
+  useEffect(() => { cargar() }, [cargar])
+  const api = async (m, q, body) => { setBusy(true); await fetch('/api/obras-ppto' + (q || ''), { method: m, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); setBusy(false); cargar() }
+  const base = v => (v.placas || 0) + (v.meca || 0)
+  const calc = o => {
+    const fs = ventas.filter(v => String(v.ppto || '') === String(o.numero)).sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''))
+    const total = parseFloat(o.total) || 0
+    const fact = fs.reduce((a, v) => a + base(v), 0), costo = fs.reduce((a, v) => a + (v.costo || 0), 0), mo = fs.reduce((a, v) => a + (v.moAlej || 0), 0)
+    const ag = o.socio === 'AGUSTIN'
+    const utilHoy = fs.reduce((a, v) => a + gananciaDe(v), 0)
+    const utilProy = ag ? (total - costo) * 0.5 : total - costo - mo - fs.reduce((a, v) => a + (v.alfredo || 0), 0)
+    const cComIva = fs.reduce((a, v) => a + civaDe(v), 0), cob = fs.reduce((a, v) => a + cobPara(v.fac, cobros), 0)
+    return { fs, total, fact, costo, mo, utilHoy, utilProy, pct: total ? fact / total * 100 : 0, mg: total ? utilProy / total * 100 : 0, saldo: cComIva - cob }
+  }
+  const sinAsignar = ventas.filter(v => /OBRA/.test(v.modal) && !v.ppto && v.placas > 0 && (v.fecha || '') >= '2026-01-01').sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))
+  const guardar = async () => {
+    const f = form
+    if (!f.numero || !(parseFloat(f.total) > 0)) return alert('Poné el número del presupuesto y el total s/IVA.')
+    if (f.id) await api('PUT', '?id=' + f.id, f); else await api('POST', '', f)
+    setForm(null)
+  }
+  const filas = lista.map(o => ({ o, c: calc(o) })).sort((a, b) => b.c.total - a.c.total)
+  const T = filas.reduce((s, x) => ({ total: s.total + x.c.total, util: s.util + x.c.utilProy }), { total: 0, util: 0 })
+  return (
+    <div>
+      <div style={{ ...S.metrics, marginBottom: 10 }}>
+        {[['Obras cargadas', String(lista.length)], ['Presupuestado s/IVA', fmt(T.total)], ['Utilidad proyectada', fmt(T.util), T.util >= 0 ? '#3B6D11' : '#A32D2D'], ['Margen proyectado', (T.total ? (T.util / T.total * 100).toFixed(1) : 0) + '%']].map(([l, v, c]) => (
+          <div key={l} style={S.metric}><div style={S.metricLabel}>{l}</div><div style={{ ...S.metricVal, ...(c ? { color: c } : {}) }}>{v}</div></div>
+        ))}
+      </div>
+      <button style={S.btnPrimary} onClick={() => setForm({ numero: '', cliente: '', obra: '', total: '', socio: 'ALEJANDRO' })}>+ Agregar presupuesto de obra</button>
+      {form && (
+        <div style={{ ...S.card, border: '1px solid #171D80', marginTop: 10 }}>
+          <div style={S.cardTitle}>{form.id ? 'Editar' : 'Nuevo'} presupuesto de obra</div>
+          {[['numero', 'N.º de presupuesto', '11572'], ['cliente', 'Cliente', 'Proarquitectos'], ['obra', 'Obra', 'Farmatodo San Martín'], ['total', 'Total presupuestado s/IVA', '114000000']].map(([k, l, ph]) => (
+            <div key={k} style={{ marginBottom: 8 }}><div style={S.metricLabel}>{l}</div><input style={S.input} type={k === 'total' ? 'number' : 'text'} value={form[k] || ''} placeholder={ph} disabled={k === 'numero' && !!form.id} onChange={e => setForm({ ...form, [k]: e.target.value })} /></div>
+          ))}
+          <div style={{ marginBottom: 8 }}><div style={S.metricLabel}>Quién la ejecuta</div><select style={S.input} value={form.socio} onChange={e => setForm({ ...form, socio: e.target.value })}><option value="ALEJANDRO">Alejandro</option><option value="AGUSTIN">Agustín (50/50)</option></select></div>
+          <div style={{ display: 'flex', gap: 8 }}><button style={S.btnPrimary} disabled={busy} onClick={guardar}>Guardar</button><button style={S.btn} onClick={() => setForm(null)}>Cancelar</button></div>
+        </div>
+      )}
+      {filas.map(({ o, c }) => (
+        <div key={o.id} style={{ ...S.card, marginTop: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, cursor: 'pointer' }} onClick={() => setAbierta(abierta === o.id ? null : o.id)}>
+            <div><b>{o.cliente}</b> <span style={{ color: '#888', fontSize: 12 }}>· Ppto {o.numero} · {o.socio === 'AGUSTIN' ? 'Agustín' : 'Alejandro'}</span><div style={{ fontSize: 12, color: '#666' }}>{o.obra}</div></div>
+            <div style={{ textAlign: 'right' }}><b>{fmt(c.total)}</b><div style={{ fontSize: 12, color: c.utilProy >= 0 ? '#3B6D11' : '#A32D2D', fontWeight: 600 }}>Utilidad {fmt(c.utilProy)} · {c.mg.toFixed(0)}%</div></div>
+          </div>
+          <div style={{ height: 6, background: '#eee', borderRadius: 3, margin: '8px 0 4px' }}><div style={{ height: 6, width: Math.min(100, c.pct) + '%', background: '#171D80', borderRadius: 3 }} /></div>
+          <div style={{ fontSize: 12, color: '#555' }}>Facturado {fmt(c.fact)} ({c.pct.toFixed(0)}%) · Falta facturar {fmt(Math.max(0, c.total - c.fact))} · Saldo por cobrar c/IVA {fmt(c.saldo)}</div>
+          {abierta === o.id && (
+            <div style={{ marginTop: 10 }}>
+              <div style={{ fontSize: 13, lineHeight: 1.7 }}>
+                Costo de placas <b>{fmt(c.costo)}</b> · Mano de obra Alejandro <b>{fmt(c.mo)}</b><br />
+                Utilidad de lo facturado hasta hoy <b>{fmt(c.utilHoy)}</b> · Utilidad proyectada al 100% <b>{fmt(c.utilProy)}</b>
+              </div>
+              <div style={{ margin: '8px 0', fontSize: 13, fontWeight: 600 }}>Facturas de esta obra</div>
+              {c.fs.map(v => (
+                <div key={v.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, padding: '4px 0', borderBottom: '1px solid #eee' }}>
+                  <span><b>{v.fac}</b> · {fmtF(v.fecha)} · {fmt(base(v))}{v.costo > 0 ? ' · placas ' + fmt(v.costo) : ''}{v.moAlej > 0 ? ' · MO ' + fmt(v.moAlej) : ''}</span>
+                  <button style={S.btnDanger} title="Sacar de esta obra" onClick={() => onUpdate(v.id, { ppto: '' })}>×</button>
+                </div>
+              ))}
+              {!c.fs.length && <div style={{ fontSize: 12, color: '#888' }}>Todavía no hay facturas asignadas.</div>}
+              <select style={{ ...S.input, marginTop: 8 }} value="" onChange={e => e.target.value && onUpdate(e.target.value, { ppto: o.numero })}>
+                <option value="">➕ Asignar una factura a esta obra…</option>
+                {sinAsignar.map(v => <option key={v.id} value={v.id}>{v.fac} · {v.cliente.slice(0, 22)} · {fmtF(v.fecha)} · {fmt(base(v))}</option>)}
+              </select>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                <FacturaPdfBtn fac={'P' + String(o.numero).replace(/\W/g, '_')} lab="presupuesto" />
+                <button style={S.btnSm} onClick={() => setForm({ ...o })}>✏️ Editar</button>
+                <button style={S.btnDanger} onClick={() => confirm('¿Borrar el presupuesto ' + o.numero + '? Las facturas quedan, pero sin obra asignada.') && api('DELETE', '?id=' + o.id)}>Borrar</button>
+              </div>
+            </div>
+          )}
+        </div>
+      ))}
+      {!filas.length && <div style={S.empty}>Todavía no hay obras. Agregá un presupuesto y asignale sus facturas.</div>}
     </div>
   )
 }
@@ -1371,10 +1457,10 @@ async function logoOscuro() {
 const leerArchivo = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f) })
 const abrirFacturaPdf = async fac => {
   const d = await fetch('/api/factura-pdf?fac=' + encodeURIComponent(fac), { cache: 'no-store' }).then(r => r.json()).catch(() => null)
-  if (!d) return alert('Todavía no adjuntaste el PDF de la factura ' + fac + '.')
+  if (!d) return alert('Todavía no adjuntaste ese PDF.')
   const b = await (await fetch(d.data)).blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = d.name || ('Factura ' + fac + '.pdf'); a.click()
 }
-function FacturaPdfBtn({ fac }) {
+function FacturaPdfBtn({ fac, lab = 'factura' }) {
   const [tiene, setTiene] = useState(null)
   useEffect(() => { let vivo = true; fetch('/api/factura-pdf?fac=' + encodeURIComponent(fac), { cache: 'no-store' }).then(r => r.json()).then(d => vivo && setTiene(!!d)).catch(() => vivo && setTiene(false)); return () => { vivo = false } }, [fac])
   const subir = async e => {
@@ -1388,11 +1474,11 @@ function FacturaPdfBtn({ fac }) {
   if (tiene === null) return null
   return tiene ? (
     <>
-      <button style={S.btnSm} onClick={() => abrirFacturaPdf(fac)}>🧾 Factura PDF</button>
+      <button style={S.btnSm} onClick={() => abrirFacturaPdf(fac)}>🧾 {lab === 'factura' ? 'Factura PDF' : 'Ver presupuesto PDF'}</button>
       <label style={{ ...S.btnSm, cursor: 'pointer' }}>↻<input type="file" accept="application/pdf" style={{ display: 'none' }} onChange={subir} /></label>
     </>
   ) : (
-    <label style={{ ...S.btnSm, cursor: 'pointer' }}>📎 Adjuntar factura<input type="file" accept="application/pdf" style={{ display: 'none' }} onChange={subir} /></label>
+    <label style={{ ...S.btnSm, cursor: 'pointer' }}>📎 Adjuntar {lab}<input type="file" accept="application/pdf" style={{ display: 'none' }} onChange={subir} /></label>
   )
 }
 

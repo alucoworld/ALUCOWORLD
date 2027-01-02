@@ -10,7 +10,7 @@ const csv = rows => {
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).end()
   const hoy = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10)
-  const [ventas, cobros, taller, ctaAle, ppto] = await Promise.all([getData('ventas'), getData('cobros'), getData('taller-alfredo'), getData('cuenta-alejandro'), getData('presupuestos')])
+  const [ventas, cobros, taller, ctaAle, ppto, obrasP] = await Promise.all([getData('ventas'), getData('cobros'), getData('taller-alfredo'), getData('cuenta-alejandro'), getData('presupuestos'), getData('obras-ppto')])
   if (req.query.formato === 'csv') {
     const t = req.query.tabla || 'ventas'
     const rows = t === 'cobros' ? cobros : t === 'taller' ? taller : ventas
@@ -20,5 +20,5 @@ export default async function handler(req, res) {
   }
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
   res.setHeader('Content-Disposition', `attachment; filename="alucoworld-backup-${hoy}.json"`)
-  res.status(200).send(JSON.stringify({ fecha: hoy, ventas, cobros, 'taller-alfredo': taller, 'cuenta-alejandro': ctaAle, presupuestos: ppto }))
+  res.status(200).send(JSON.stringify({ fecha: hoy, ventas, cobros, 'taller-alfredo': taller, 'cuenta-alejandro': ctaAle, presupuestos: ppto, 'obras-ppto': obrasP }))
 }
