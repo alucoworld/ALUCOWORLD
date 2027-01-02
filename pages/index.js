@@ -36,8 +36,8 @@ const ingDe = cod => INGRESOS.filter(i => i.combo === cod).reduce((a, i) => a + 
 const ingDespues = (cod, fecha) => INGRESOS.filter(i => i.combo === cod && i.fecha > fecha).reduce((a, i) => a + i.cant, 0)
 const COMBOS = COMBOS_BASE.map(c => [c[0], c[1], c[2] + ingDe(c[0])])
 const COLORES = ["Blanco","Naranja","Madera Clara","Azul","Verde","Amarillo","Oak","Bronze","Silver","Grafito","Negro","Brush","Silver Mate","Oro","Rojo","Mirror"]
-const TABS = ["Ventas","+ Nueva","Cobros","Stock","Despacho","Clientes","Socios","Estadísticas","Importar","Dashboard","Obras","Presupuestos"]
-const ORDEN_TABS = [9,0,1,11,10,2,3,4,5,6,7,8]
+const TABS = ["Ventas","+ Nueva","Cobros","Stock","Despacho","Clientes","Socios","Estadísticas","Importar","Dashboard","Obras","Presupuestos","Rentabilidad"]
+const ORDEN_TABS = [9,0,1,11,12,10,2,3,4,5,6,7,8]
 
 const fmt = n => '$' + Math.round(n || 0).toLocaleString('es-AR')
 const hoy = () => new Date().toISOString().split('T')[0]
@@ -184,6 +184,7 @@ export default function App() {
       </div>
       <div style={S.content}>
         {tab === 11 && <TabPresupuestos />}
+        {tab === 12 && <TabRentabilidad ventas={ventas} />}
         {tab === 10 && <TabObras ventas={ventas} cobros={cobros} onUpdate={updateVenta} />}
         {tab === 9 && <TabDashboard ventas={ventas} cobros={cobros} irA={setTab} />}
         {tab === 0 && <TabVentas ventas={ventas} cobros={cobros} onDelete={deleteVenta} onUpdate={updateVenta} />}
@@ -1710,6 +1711,61 @@ const pdfDe = async p => esObra(p) ? pdfObra(p, p._imgs || await imgsDe(p)) : pd
 const PPTO_VACIO = () => ({ cliente: '', telefono: '', fecha: hoy(), validez: 1, dolar: PPTO_TC, entrega: 'Inmediata', corte: false, pago: PPTO_PAGO, descPct: '', obs: '', items: [{ codigo: '1008002', nombre: 'Bright Silver', placas: '', usd: '' }] })
 const OBRA_VACIA = () => ({ tipo: 'OBRA', cliente: '', telefono: '', email: '', obra: '', fecha: hoy(), validez: 7, dolar: PPTO_TC, descripcion: PO_DESC, placas: '', usd: '', m2: '', moM2: '', totalFijo: '', plazo: '', ubicacion: '', tramitacion: 'Los permisos municipales y otros quedan a cargo del contratante.', pago: PO_PAGO.join('\n'), notas: PO_NOTAS.join('\n') })
 const ESTADO_PPTO = { BORRADOR: ['#eee', '#555'], ENVIADO: ['#E6F1FB', '#0C447C'], GANADO: ['#EAF3DE', '#27500A'], PERDIDO: ['#FCEBEB', '#791F1F'] }
+
+function TabRentabilidad({ ventas }) {
+  const [per, setPer] = useState('3M')
+  const [ver, setVer] = useState('clientes')
+  const ahora = new Date()
+  const desde = per === 'MES' ? hoy().slice(0, 8) + '01' : per === '3M' ? new Date(ahora.getFullYear(), ahora.getMonth() - 2, 1).toISOString().slice(0, 10) : per === 'ANIO' ? ahora.getFullYear() + '-01-01' : '0000'
+  const vs = ventas.filter(v => (v.fecha || '') >= desde && v.placas > 0)
+  const base = v => (v.placas || 0) + (v.meca || 0)
+  const conCosto = vs.filter(v => v.costo > 0), sinCosto = vs.filter(v => !(v.costo > 0))
+  const fact = conCosto.reduce((a, v) => a + base(v), 0), gan = conCosto.reduce((a, v) => a + gananciaDe(v), 0)
+  const pl = conCosto.reduce((a, v) => a + placasDe(v), 0)
+  const mg = x => x.fact ? x.gan / x.fact * 100 : 0
+  const agrupar = kf => { const m = {}; conCosto.forEach(v => { const k = kf(v) || '—'; const o = m[k] || (m[k] = { k, fact: 0, gan: 0, pl: 0, n: 0 }); o.fact += base(v); o.gan += gananciaDe(v); o.pl += placasDe(v); o.n++ }); return Object.values(m) }
+  const filas = (ver === 'clientes' ? agrupar(v => v.cliente) : ver === 'modalidad' ? agrupar(v => v.modal) : agrupar(v => (v.fecha || '').slice(0, 7))).sort((a, b) => ver === 'mes' ? (a.k < b.k ? 1 : -1) : b.gan - a.gan)
+  const bajas = conCosto.map(v => ({ v, m: base(v) ? gananciaDe(v) / base(v) * 100 : 0 })).filter(x => x.m < 15).sort((a, b) => a.m - b.m).slice(0, 12)
+  const col = m => m < 0 ? '#A32D2D' : m < 15 ? '#854F0B' : '#3B6D11'
+  const chip = (k, l, cur, set) => <button key={k} style={cur === k ? S.btnPrimary : S.btn} onClick={() => set(k)}>{l}</button>
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+        {chip('MES', 'Este mes', per, setPer)}{chip('3M', 'Últimos 3 meses', per, setPer)}{chip('ANIO', 'Este año', per, setPer)}{chip('TODO', 'Todo', per, setPer)}
+      </div>
+      <div style={S.metrics}>
+        {[['Ventas s/IVA', fmt(fact)], ['Ganancia estimada', fmt(gan), gan >= 0 ? '#3B6D11' : '#A32D2D'], ['Margen', (fact ? (gan / fact * 100).toFixed(1) : 0) + '%'], ['Ganancia por placa', pl ? fmt(gan / pl) : '–'], ['Placas', pl.toLocaleString('es-AR')]].map(([l, v, c]) => (
+          <div key={l} style={S.metric}><div style={S.metricLabel}>{l}</div><div style={{ ...S.metricVal, ...(c ? { color: c } : {}) }}>{v}</div></div>
+        ))}
+      </div>
+      {sinCosto.length > 0 && <div style={{ ...S.card, fontSize: 12, color: '#854F0B' }}>⚠️ {sinCosto.length} venta(s) sin costo de placas cargado no entran en el cálculo (así no inflan el margen): {sinCosto.slice(0, 8).map(v => v.fac).join(', ')}{sinCosto.length > 8 ? '…' : ''}</div>}
+      <div style={{ display: 'flex', gap: 6, margin: '12px 0 8px' }}>{chip('clientes', 'Por cliente', ver, setVer)}{chip('modalidad', 'Por modalidad', ver, setVer)}{chip('mes', 'Por mes', ver, setVer)}</div>
+      <div style={S.tableWrap}>
+        <table style={S.table}>
+          <thead><tr>{[ver === 'clientes' ? 'CLIENTE' : ver === 'modalidad' ? 'MODALIDAD' : 'MES', 'VENTAS', 'PLACAS', 'S/IVA', 'GANANCIA', 'MARGEN', '$/PLACA'].map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <tbody>
+            {filas.slice(0, ver === 'clientes' ? 30 : 99).map((x, i) => (
+              <tr key={x.k} style={i % 2 ? { background: '#fafafa' } : {}}>
+                <td style={{ ...S.td, fontWeight: 600 }}>{x.k}</td><td style={{ ...S.td, textAlign: 'center' }}>{x.n}</td><td style={{ ...S.td, textAlign: 'center' }}>{x.pl}</td>
+                <td style={{ ...S.td, textAlign: 'right' }}>{fmt(x.fact)}</td><td style={{ ...S.td, textAlign: 'right', fontWeight: 600 }}>{fmt(x.gan)}</td>
+                <td style={{ ...S.td, textAlign: 'right', fontWeight: 600, color: col(mg(x)) }}>{mg(x).toFixed(1)}%</td><td style={{ ...S.td, textAlign: 'right' }}>{x.pl ? fmt(x.gan / x.pl) : '–'}</td>
+              </tr>
+            ))}
+            {!filas.length && <tr><td colSpan={7} style={S.empty}>Sin ventas con costo en este período.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {bajas.length > 0 && (
+        <div style={{ ...S.card, marginTop: 14 }}>
+          <div style={S.cardTitle}>Ventas con margen bajo (menos de 15%)</div>
+          {bajas.map(({ v, m }) => <div key={v.id} style={{ fontSize: 13, padding: '4px 0', borderBottom: '1px solid #eee' }}><b>{v.fac}</b> · {v.cliente} · {fmtF(v.fecha)} · <span style={{ color: col(m), fontWeight: 600 }}>{m.toFixed(1)}%</span> ({fmt(gananciaDe(v))})</div>)}
+          <div style={{ fontSize: 11, color: '#888', marginTop: 6 }}>En obras, la mano de obra y las placas van en la primera factura, así que una factura suelta puede verse baja o alta sin serlo.</div>
+        </div>
+      )}
+      <div style={{ fontSize: 11, color: '#888', marginTop: 8 }}>Ganancia = placas + mecanizado − costo de placas − Alfredo − mano de obra de Alejandro (Obras con Agustín: 50% de placas − costo). Sin selladores ni flete.</div>
+    </div>
+  )
+}
 
 function TabPresupuestos() {
   const [lista, setLista] = useState([])
