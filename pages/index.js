@@ -34,7 +34,7 @@ const INGRESOS = [
 ]
 // Contenedores pedidos y en camino (proforma del proveedor). Al llegar, pasar sus lineas a INGRESOS.
 const PEDIDOS = [
-  { cont: 'T32', eta: '2027-02-15', etaTxt: 'febrero 2027', fob: 8.2, total: 36395, proforma: '6/11/2026', lineas: [['1008002-1006001', 200], ['1006015-1008009', 120], ['1008002-1008014', 90], ['1006015-1006017', 90], ['1006015-1006017', 90]], nota: 'La proforma repite Blanco-Bronze dos veces (90 + 90). Confirmá con Shane si la segunda es otra combinación.' },
+  { cont: 'T32', eta: '2027-02-15', etaTxt: 'febrero 2027', fob: 13.3, total: 58422.5, proforma: '6/11/2026', lineas: [['1008002-1006001', 200], ['1006015-1008009', 120], ['1008002-1008014', 90], ['1008014-1008007', 90], ['1006015-1006017', 90]], nota: 'Proforma AL2026110603: 4.425 m² a USD 13,30 + certificación USD 570 − descuento USD 1.000 = USD 58.422,50.' },
   { cont: 'T33', eta: '2027-03-15', etaTxt: 'marzo 2027', fob: 13, fobMadera: 16, total: 60195, proforma: '29/12/2026', lineas: [['1008002-1006001', 125], ['1006015-1008008', 90], ['1008002-1008014', 125], ['1008014-1008007', 90], ['1006015-201235', 160]], pago: '30% antes de producir, 50% antes del embarque, 20% contra copia del BL' },
 ]
 const ingDe = cod => INGRESOS.filter(i => i.combo === cod).reduce((a, i) => a + i.cant, 0)
