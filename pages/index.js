@@ -711,7 +711,7 @@ function Reposicion({ ventas }) {
   ventas.filter(v => (v.fecha || '') >= STOCK_FECHA).forEach(v => (v.lineas || []).forEach(l => { if (l.combo) dem[l.combo] = (dem[l.combo] || 0) + (parseFloat(l.cant) || 0) }))
   const dias = Math.max(15, (Date.now() - new Date(STOCK_FECHA).getTime()) / 864e5)
   const obsTot = Object.values(dem).reduce((a, b) => a + b, 0) / dias * 30
-  const totMes = parseFloat(ritmo) || obsTot
+  const totMes = parseFloat(ritmo) || 300   // promedio de la empresa; lo observado (1 mes) es poco confiable
   const k = obsTot ? totMes / obsTot : 1
   const lleg = (cont, c) => (PEDIDOS.find(p => p.cont === cont)?.lineas || []).filter(l => l[0] === c).reduce((a, l) => a + l[1], 0)
   const codes = [...new Set([...COMBOS.map(c => c[0]), ...PEDIDOS.flatMap(p => p.lineas.map(l => l[0])), ...Object.keys(dem)])]
@@ -742,35 +742,33 @@ function Reposicion({ ventas }) {
       </div>
       <div style={{ ...S.card, marginBottom: 10 }}>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
-          <span>Ritmo de venta observado: <b>{Math.round(obsTot)} placas/mes</b> (desde el 2/12, poco historial)</span>
+          <span>Usando <b>{Math.round(totMes)} placas/mes</b> (tu promedio). Lo observado desde el 2/12 fue {Math.round(obsTot)}, con poco historial.</span>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8 }}>
-          <div><div style={S.metricLabel}>Ritmo a usar (placas/mes)</div><input style={{ ...S.input, width: 120 }} type="number" placeholder={String(Math.round(obsTot))} value={ritmo} onChange={e => setRitmo(e.target.value)} /></div>
+          <div><div style={S.metricLabel}>Ritmo a usar (placas/mes)</div><input style={{ ...S.input, width: 120 }} type="number" placeholder="300" value={ritmo} onChange={e => setRitmo(e.target.value)} /></div>
           <div><div style={S.metricLabel}>Meses a cubrir con el próximo pedido</div><input style={{ ...S.input, width: 120 }} type="number" value={meses} onChange={e => setMeses(parseFloat(e.target.value) || 1)} /></div>
         </div>
         <div style={{ fontSize: 11, color: '#888', marginTop: 6 }}>El ritmo total se reparte entre combinaciones según lo vendido desde el 2/12. Disponible = en depósito menos lo vendido sin despachar.</div>
       </div>
       <div style={S.tableWrap}>
         <table style={S.table}>
-          <thead><tr>{['COMBINACIÓN', 'DISPONIBLE', 'VENTA/MES', 'ALCANZA', '+T32 (feb)', '+T33 (mar)', 'FIN FEB', 'FIN MAR', 'PEDIR EN T34'].map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <thead><tr>{['COMBINACIÓN', 'HOY', 'VENTA/MES', 'LLEGA', 'FIN MAR', 'PEDIR T34'].map(h => <th key={h} style={{ ...S.th, padding: '8px 6px', fontSize: 11 }}>{h}</th>)}</tr></thead>
           <tbody>
             {filas.map((r, i) => (
               <tr key={r.c} style={i % 2 ? { background: '#fafafa' } : {}}>
-                <td style={{ ...S.td, fontWeight: 600 }}>{r.n}</td>
+                <td style={{ ...S.td, fontWeight: 600, padding: '8px 6px' }}>{r.n}</td>
                 {cel(r.disp, r.disp < 30 ? '#A32D2D' : null)}
                 {cel(Math.round(r.mes))}
-                {cel(r.cob == null ? '–' : r.cob.toFixed(1) + ' m', r.cob != null && r.cob < 1.5 ? '#A32D2D' : null)}
-                {cel(r.t32 || '')}{cel(r.t33 || '')}
-                {cel(Math.round(r.finFeb), r.finFeb < 30 ? '#A32D2D' : null)}
+                <td style={{ ...S.td, textAlign: 'right', fontSize: 12, whiteSpace: 'nowrap' }}>{r.t32 || r.t33 ? (r.t32 ? r.t32 + ' feb' : '') + (r.t32 && r.t33 ? ' + ' : '') + (r.t33 ? r.t33 + ' mar' : '') : ''}</td>
                 {cel(Math.round(r.finMar), r.finMar < 30 ? '#A32D2D' : null)}
                 {cel(r.sug || '', '#171D80')}
               </tr>
             ))}
           </tbody>
-          <tfoot><tr><td style={{ ...S.td, fontWeight: 700 }}>Sugerido total</td><td colSpan={7} style={S.td} /><td style={{ ...S.td, textAlign: 'right', fontWeight: 700, color: sugTot > 590 ? '#A32D2D' : '#171D80' }}>{sugTot} pl.</td></tr></tfoot>
+          <tfoot><tr><td style={{ ...S.td, fontWeight: 700 }}>Total a pedir</td><td colSpan={4} style={S.td} /><td style={{ ...S.td, textAlign: 'right', fontWeight: 700, color: sugTot > 590 ? '#A32D2D' : '#171D80' }}>{sugTot}</td></tr></tfoot>
         </table>
       </div>
-      <div style={{ fontSize: 11, color: '#888', marginTop: 8 }}>Un contenedor trae 590 placas (mínimo 90 por combinación). Regla: pedir cuando una combinación queda en 30 o menos. "Fin feb" y "fin mar" descuentan la venta al ritmo indicado y suman lo que llega.</div>
+      <div style={{ fontSize: 11, color: '#888', marginTop: 8 }}>Un contenedor trae 590 placas (mínimo 90 por combinación). Regla: pedir cuando una combinación queda en 30 o menos. "Fin mar" descuenta la venta al ritmo indicado desde hoy y suma lo que llega en T32 y T33.</div>
     </div>
   )
 }
