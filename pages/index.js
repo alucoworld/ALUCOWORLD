@@ -394,7 +394,7 @@ function TabVentas({ ventas: todas, cobros: todosCobros, onDelete, onUpdate }) {
                   <td style={{ ...S.td, textAlign: 'right' }}>{fmt(cob)}</td>
                   <td style={{ ...S.td, textAlign: 'right', fontWeight: 600, color: Math.abs(saldo) < 1 ? '#3B6D11' : saldo > 0 ? '#A32D2D' : '#854F0B' }}>{fmt(saldo)}</td>
                   <td style={S.td}><DespachoCelda v={v} onUpdate={onUpdate} /></td>
-                  <td style={{ ...S.td, whiteSpace: 'nowrap' }}>{(v.lineas || []).length > 0 && <button style={{ ...S.btnSm, marginRight: 4 }} title="Remito para el depósito" onClick={() => { setRem(v); window.scrollTo(0, 0) }}>📄 Remito</button>}<button style={S.btnDanger} onClick={() => onDelete(v.id)}>×</button></td>
+                  <td style={{ ...S.td, whiteSpace: 'nowrap' }}><span style={{ marginRight: 4 }}><FacturaPdfBtn fac={v.fac} /></span>{(v.lineas || []).length > 0 && <button style={{ ...S.btnSm, marginRight: 4 }} title="Remito para el depósito" onClick={() => { setRem(v); window.scrollTo(0, 0) }}>📄 Remito</button>}<button style={S.btnDanger} onClick={() => onDelete(v.id)}>×</button></td>
                 </tr>
               )
             })}
@@ -1348,6 +1348,34 @@ async function logoOscuro() {
   } catch { return null }
 }
 
+const leerArchivo = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f) })
+const abrirFacturaPdf = async fac => {
+  const d = await fetch('/api/factura-pdf?fac=' + encodeURIComponent(fac), { cache: 'no-store' }).then(r => r.json()).catch(() => null)
+  if (!d) return alert('Todavía no adjuntaste el PDF de la factura ' + fac + '.')
+  const b = await (await fetch(d.data)).blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = d.name || ('Factura ' + fac + '.pdf'); a.click()
+}
+function FacturaPdfBtn({ fac }) {
+  const [tiene, setTiene] = useState(null)
+  useEffect(() => { let vivo = true; fetch('/api/factura-pdf?fac=' + encodeURIComponent(fac), { cache: 'no-store' }).then(r => r.json()).then(d => vivo && setTiene(!!d)).catch(() => vivo && setTiene(false)); return () => { vivo = false } }, [fac])
+  const subir = async e => {
+    const f = e.target.files?.[0]; e.target.value = ''
+    if (!f) return
+    if (f.size > 3000000) return alert('El PDF pesa más de 3 MB. Probá con uno más liviano.')
+    const data = await leerArchivo(f)
+    const r = await fetch('/api/factura-pdf?fac=' + encodeURIComponent(fac), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: f.name, data }) })
+    if (r.ok) setTiene(true); else alert('No se pudo guardar el PDF.')
+  }
+  if (tiene === null) return null
+  return tiene ? (
+    <>
+      <button style={S.btnSm} onClick={() => abrirFacturaPdf(fac)}>🧾 Factura PDF</button>
+      <label style={{ ...S.btnSm, cursor: 'pointer' }}>↻<input type="file" accept="application/pdf" style={{ display: 'none' }} onChange={subir} /></label>
+    </>
+  ) : (
+    <label style={{ ...S.btnSm, cursor: 'pointer' }}>📎 Adjuntar factura<input type="file" accept="application/pdf" style={{ display: 'none' }} onChange={subir} /></label>
+  )
+}
+
 const REM_IVA = ['Resp. Inscripto', 'Resp. Monotributo', 'Exento', 'No Responsable', 'Cons. Final']
 function remitoDetalle(v, r) {
   const L = []
@@ -1667,7 +1695,9 @@ function TabPresupuestos() {
   const [remV, setRemV] = useState(null)
   const [todasV, setTodasV] = useState([])
   const [busy, setBusy] = useState(false)
-  const cargar = useCallback(async () => { try { setLista(await fetch('/api/presupuestos', { cache: 'no-store' }).then(r => r.json())) } catch {} }, [])
+  const [vtas, setVtas] = useState([])
+  const [cobs, setCobs] = useState([])
+  const cargar = useCallback(async () => { try { setLista(await fetch('/api/presupuestos', { cache: 'no-store' }).then(r => r.json())) } catch {}; try { setVtas(await fetch('/api/ventas', { cache: 'no-store' }).then(r => r.json())); setCobs(await fetch('/api/cobros', { cache: 'no-store' }).then(r => r.json())) } catch {} }, [])
   useEffect(() => { cargar() }, [cargar])
   const put = async (id, body) => { if (bloqueado()) return; await fetch('/api/presupuestos?id=' + id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); cargar() }
   const guardar = async (estado) => {
@@ -1881,13 +1911,25 @@ function TabPresupuestos() {
               <div style={{ textAlign: 'right' }}><b>{fmt(totalDe(p))}</b> <span style={{ fontSize: 11, color: '#888' }}>c/IVA</span>
                 <div><span style={{ background: bg, color: fg, padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500 }}>{est}</span>{est === 'ENVIADO' && <span style={{ fontSize: 11, color: urg ? '#A32D2D' : '#888', marginLeft: 6 }}>{dias === 0 ? 'hoy' : 'hace ' + dias + ' d'}{urg ? ' · llamar' : ''}</span>}</div></div>
             </div>
-            {p.fac && <div style={{ fontSize: 12, color: '#27500A', marginTop: 4 }}>🧾 Facturado: fac {p.fac}{p.facturadoA && p.facturadoA !== p.cliente ? ' a ' + p.facturadoA : ''}</div>}
+            {p.fac && (() => {
+              const v = vtas.find(x => String(x.fac) === String(p.fac))
+              if (!v) return <div style={{ fontSize: 12, color: '#27500A', marginTop: 4 }}>🧾 Facturado: fac {p.fac}{p.facturadoA && p.facturadoA !== p.cliente ? ' a ' + p.facturadoA : ''}</div>
+              const c = civaDe(v), cob = cobPara(v.fac, cobs), saldo = c - cob
+              return (
+                <div style={{ fontSize: 12, marginTop: 6, padding: '8px 10px', background: '#F1F6EC', borderRadius: 8, lineHeight: 1.6 }}>
+                  <div style={{ fontWeight: 600, color: '#27500A' }}>🧾 Factura {v.fac} · {fmtF(v.fecha)}{p.facturadoA && p.facturadoA !== p.cliente ? ' · a ' + p.facturadoA : ''}</div>
+                  <div>Total c/IVA <b>{fmt(c)}</b> · Cobrado {fmt(cob)} · Saldo <b style={{ color: Math.abs(saldo) < 1 ? '#3B6D11' : '#A32D2D' }}>{Math.abs(saldo) < 1 ? 'al día ✓' : fmt(saldo)}</b></div>
+                  <div>Entrega: {v.entrega ? '✓ retirada el ' + fmtF(v.entrega) : 'pendiente de retiro'}</div>
+                </div>
+              )
+            })()}
             {p.motivo && est === 'PERDIDO' && <div style={{ fontSize: 12, color: '#791F1F', marginTop: 4 }}>Motivo: {p.motivo}</div>}
             {!SOLO_LECTURA && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
               <button style={S.btnSm} onClick={() => compartir(p)}>📄 PDF / Compartir</button>
               {p.telefono && <button style={S.btnSm} onClick={() => whatsapp(p)}>💬 WhatsApp</button>}
               {(est === 'ENVIADO' || est === 'BORRADOR') && <button style={S.btnSm} onClick={() => put(p.id, { estado: 'GANADO', fechaCierre: hoy() })}>✅ Ganado</button>}
               {(est === 'ENVIADO' || est === 'BORRADOR') && <button style={S.btnSm} onClick={() => { const m = prompt('¿Por qué se perdió? (precio, plazo, eligió otro…)') ; if (m !== null) put(p.id, { estado: 'PERDIDO', fechaCierre: hoy(), motivo: m }) }}>❌ Perdido</button>}
+              {p.fac && <FacturaPdfBtn fac={p.fac} />}
               {p.fac && <button style={S.btnSm} onClick={async () => { const vs = await fetch('/api/ventas').then(r => r.json()); const v = vs.find(x => String(x.fac) === String(p.fac)); if (v && (v.lineas || []).length) { setTodasV(vs); setRemV(v); window.scrollTo(0, 0) } else alert('La venta ' + p.fac + ' no tiene placas cargadas.') }}>📄 Remito</button>}
               {est === 'GANADO' && !p.fac && <button style={{ ...S.btnSm, background: '#171D80', color: '#fff', borderColor: '#171D80' }} onClick={() => abrirPv(p)}>🧾 Pasar a venta</button>}
               {(est === 'GANADO' || est === 'PERDIDO') && <button style={S.btnSm} onClick={() => put(p.id, { estado: 'ENVIADO', fechaCierre: '', motivo: '' })}>↩ Reabrir</button>}
