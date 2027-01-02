@@ -1736,7 +1736,10 @@ function TabRentabilidad({ ventas }) {
   const desde = per === 'MES' ? hoy().slice(0, 8) + '01' : per === '3M' ? new Date(ahora.getFullYear(), ahora.getMonth() - 2, 1).toISOString().slice(0, 10) : per === 'ANIO' ? ahora.getFullYear() + '-01-01' : '0000'
   const vs = ventas.filter(v => (v.fecha || '') >= desde && v.placas > 0)
   const base = v => (v.placas || 0) + (v.meca || 0)
-  const conCosto = vs.filter(v => v.costo > 0), sinCosto = vs.filter(v => !(v.costo > 0))
+  const kObra = v => v.obraId || ((/Ppto (\d+)/.exec(v.obs || '') || [])[1]) || ''
+  const obrasConCosto = new Set(ventas.filter(v => v.costo > 0 && kObra(v)).map(kObra))
+  const tieneCosto = v => v.costo > 0 || (kObra(v) && obrasConCosto.has(kObra(v)))
+  const conCosto = vs.filter(tieneCosto), sinCosto = vs.filter(v => !tieneCosto(v))
   const fact = conCosto.reduce((a, v) => a + base(v), 0), gan = conCosto.reduce((a, v) => a + gananciaDe(v), 0)
   const pl = conCosto.reduce((a, v) => a + placasDe(v), 0)
   const mg = x => x.fact ? x.gan / x.fact * 100 : 0
@@ -1755,7 +1758,7 @@ function TabRentabilidad({ ventas }) {
           <div key={l} style={S.metric}><div style={S.metricLabel}>{l}</div><div style={{ ...S.metricVal, ...(c ? { color: c } : {}) }}>{v}</div></div>
         ))}
       </div>
-      {sinCosto.length > 0 && <div style={{ ...S.card, fontSize: 12, color: '#854F0B' }}>⚠️ {sinCosto.length} venta(s) sin costo de placas cargado no entran en el cálculo (así no inflan el margen): {sinCosto.slice(0, 8).map(v => v.fac).join(', ')}{sinCosto.length > 8 ? '…' : ''}</div>}
+      {sinCosto.length > 0 && <div style={{ ...S.card, fontSize: 12, color: '#854F0B' }}>⚠️ {sinCosto.length} venta(s) sin costo de placas cargado no entran en el cálculo (así no inflan el margen; las facturas de una obra cuyo costo está en otra factura sí entran): {sinCosto.slice(0, 8).map(v => v.fac).join(', ')}{sinCosto.length > 8 ? '…' : ''}</div>}
       <div style={{ display: 'flex', gap: 6, margin: '12px 0 8px' }}>{chip('clientes', 'Por cliente', ver, setVer)}{chip('modalidad', 'Por modalidad', ver, setVer)}{chip('mes', 'Por mes', ver, setVer)}</div>
       <div style={S.tableWrap}>
         <table style={S.table}>
